@@ -95,6 +95,8 @@ import kotlinx.coroutines.launch
 
 private const val FADE_DISTANCE_DP = 64
 
+private val MAX_HERO_HEIGHT = 440.dp
+
 /**
  * A themed detail screen: endless artwork gradient, a fading top bar, and a lazy list whose first
  * item is [header]. The header and its controls are measured so the bar fades in as they scroll off.
@@ -103,8 +105,6 @@ private const val FADE_DISTANCE_DP = 64
  * to estimate the scroll offset for the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-private val MAX_HERO_HEIGHT = 440.dp
-
 @Composable
 fun HeroDetailScaffold(
     artwork: ArtworkColors?,
