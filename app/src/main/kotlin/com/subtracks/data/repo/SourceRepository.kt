@@ -6,6 +6,7 @@ import com.subtracks.UiMessage
 import com.subtracks.data.db.SubtracksDatabase
 import com.subtracks.data.download.ArtworkStore
 import com.subtracks.data.model.CoverArtRef
+import com.subtracks.data.model.Lyrics
 import com.subtracks.data.model.Source
 import com.subtracks.data.model.SubsonicConfig
 import com.subtracks.data.model.SubsonicSource
@@ -19,6 +20,8 @@ import com.subtracks.data.source.MusicSource
 import com.subtracks.data.source.declaredStreamLength
 import com.subtracks.data.source.streamLengthSuffix
 import com.subtracks.data.source.subsonic.SubsonicClient
+import com.subtracks.data.source.subsonic.SubsonicSource as SubsonicMusicSource
+import com.subtracks.data.source.subsonic.parseLyrics
 import com.subtracks.log.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +36,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import com.subtracks.data.source.subsonic.SubsonicSource as SubsonicMusicSource
 
 class SourceRepository(
     private val db: SubtracksDatabase,
@@ -278,6 +280,19 @@ class SourceRepository(
         check(!_offline.value) { "Offline mode is on" }
         val config = db.sourcesDao().subsonicConfigOnce(sourceId) ?: error("No configured source")
         return config.toMusicSource(quality.value, prefs.syncConcurrency().first()).artistBiography(artistId)
+    }
+
+    suspend fun lyrics(
+        sourceId: Long,
+        songId: String,
+    ): Lyrics? {
+        check(!_offline.value) { "Offline mode is on" }
+        val config = db.sourcesDao().subsonicConfigOnce(sourceId) ?: error("No configured source")
+        return withContext(Dispatchers.IO) {
+            config.toClient().stream("getLyricsBySongId", mapOf("id" to songId, "f" to "json")) { input ->
+                parseLyrics(input.readBytes().decodeToString())
+            }
+        }
     }
 
     private fun SubsonicConfig.toClient(): SubsonicClient =

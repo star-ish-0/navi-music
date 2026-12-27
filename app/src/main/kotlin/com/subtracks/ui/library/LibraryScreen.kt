@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -104,6 +105,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -420,6 +422,10 @@ fun LibraryScreen(
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var topRequest by remember { mutableIntStateOf(0) }
+    var lastLibraryTab by rememberSaveable { mutableStateOf(LibraryTab.Albums.name) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != LibraryTab.Home) lastLibraryTab = selectedTab.name
+    }
     val searchFocus = remember { FocusRequester() }
     val closeSearch = {
         searchActive = false
@@ -453,7 +459,8 @@ fun LibraryScreen(
     val filtersActive = listQuery.starred != StarredFilter.Any || listQuery.downloaded || search.isNotEmpty()
     var tabBarHeightPx by remember { mutableFloatStateOf(with(density) { (TAB_BAR_CONTENT_HEIGHT + bottomInset).toPx() }) }
     val tabBarHeight = with(density) { tabBarHeightPx.toDp() }
-    val listTopInset = statusBarTop
+    var libraryHeaderPx by remember { mutableFloatStateOf(with(density) { (statusBarTop + 124.dp).toPx() }) }
+    val listTopInset = with(density) { libraryHeaderPx.toDp() }
     val listBottomInset = tabBarHeight + BOTTOM_CLEARANCE
     val headerColor = artwork?.let(::playerSurfaceColor) ?: MaterialTheme.colorScheme.background
     val listOptionsLabel = stringResource(R.string.list_options)
@@ -481,7 +488,10 @@ fun LibraryScreen(
                     PullToRefreshDefaults.Indicator(
                         state = pullToRefreshState,
                         isRefreshing = refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = if (pageTab == LibraryTab.Home) statusBarTop else listTopInset),
                         containerColor = headerColor,
                         color = artwork?.scheme?.primary ?: MaterialTheme.colorScheme.primary,
                     )
@@ -490,7 +500,7 @@ fun LibraryScreen(
             ) {
                 when (pageTab) {
                     LibraryTab.Home -> {
-                        homeContent(listTopInset, listBottomInset)
+                        homeContent(statusBarTop, listBottomInset)
                     }
 
                     LibraryTab.Albums -> {
@@ -557,12 +567,23 @@ fun LibraryScreen(
             }
         }
 
-        Spacer(
-            modifier =
-                Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarScrim(),
-        )
+        if (selectedTab == LibraryTab.Home) {
+            Spacer(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarScrim(),
+            )
+        } else {
+            LibraryHeader(
+                selected = selectedTab,
+                onSelect = onTabSelected,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .onSizeChanged { libraryHeaderPx = it.height.toFloat() },
+            )
+        }
 
         if (!searchActive) {
             Column(
@@ -577,8 +598,15 @@ fun LibraryScreen(
                 miniPlayer()
                 FloatingTabBar(
                     selected = selectedTab,
-                    onSelect = { tab ->
-                        if (tab == selectedTab) topRequest++ else onTabSelected(tab)
+                    onHome = {
+                        if (selectedTab == LibraryTab.Home) topRequest++ else onTabSelected(LibraryTab.Home)
+                    },
+                    onLibrary = {
+                        if (selectedTab == LibraryTab.Home) {
+                            onTabSelected(libraryTabFor(lastLibraryTab))
+                        } else {
+                            topRequest++
+                        }
                     },
                     onSearch = onOpenSearch,
                 )
@@ -867,9 +895,41 @@ private fun ListOptionsGlyph(modifier: Modifier = Modifier) {
 
 @Suppress("FrequentlyChangingValue")
 @Composable
-private fun FloatingTabBar(
+private fun LibraryHeader(
     selected: LibraryTab,
     onSelect: (LibraryTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.navigation_tabs_library),
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibraryTab.entries.filter { it != LibraryTab.Home }.forEach { tab ->
+                FilterChip(
+                    selected = tab == selected,
+                    onClick = { onSelect(tab) },
+                    label = { Text(stringResource(tab.label)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingTabBar(
+    selected: LibraryTab,
+    onHome: () -> Unit,
+    onLibrary: () -> Unit,
     onSearch: () -> Unit,
 ) {
     Surface(
@@ -879,9 +939,15 @@ private fun FloatingTabBar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            LibraryTab.entries.forEach { tab ->
-                FloatingTab(tab.icon, stringResource(tab.label), tab == selected, Modifier.weight(1f)) { onSelect(tab) }
-            }
+            val home = selected == LibraryTab.Home
+            FloatingTab(Icons.Rounded.Home, stringResource(R.string.navigation_tabs_home), home, Modifier.weight(1f), onHome)
+            FloatingTab(
+                Icons.Rounded.LibraryMusic,
+                stringResource(R.string.navigation_tabs_library),
+                !home,
+                Modifier.weight(1f),
+                onLibrary,
+            )
             FloatingTab(Icons.Rounded.Search, stringResource(R.string.search), false, Modifier.weight(1f), onSearch)
         }
     }

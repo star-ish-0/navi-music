@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -287,6 +289,9 @@ fun NowPlayingRoute(
         onSeek = controller::seekTo,
         keepScreenOn = keepScreenOn,
         modifier = modifier,
+        lyricsContent = { panelModifier ->
+            LyricsPanel(sourceId, songId, positionMs, controller::seekTo, panelModifier)
+        },
     )
 
     if (showArtistChooser) {
@@ -327,7 +332,9 @@ fun NowPlayingScreen(
     thumbnailRef: CoverArtRef? = null,
     previousArt: NowPlayingArt? = null,
     nextArt: NowPlayingArt? = null,
+    lyricsContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
+    var showingLyrics by rememberSaveable { mutableStateOf(false) }
     val playButtonSize = 90.dp
     val playCircleDiameter = playButtonSize * 20f / 24f
     val titleStyle =
@@ -426,6 +433,10 @@ fun NowPlayingScreen(
                                     .background(LocalContentColor.current.copy(alpha = 0.4f), CircleShape),
                             )
                         }
+                        val lyrics = lyricsContent.takeIf { showingLyrics }
+                        if (lyrics != null) {
+                            lyrics(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                        } else {
                         // Deliberately unclipped: a tile that fills the width would lose its drop
                         // shadow. TILE_GAP keeps the neighbours off-screen instead.
                         Box(
@@ -513,6 +524,7 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
+                        }
                         }
                         val density = LocalDensity.current
                         val titleHeight =
@@ -657,6 +669,20 @@ fun NowPlayingScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (lyricsContent != null) {
+                                IconButton(onClick = { showingLyrics = !showingLyrics }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lyrics,
+                                        contentDescription = stringResource(R.string.controls_lyrics),
+                                        tint =
+                                            if (showingLyrics) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                LocalContentColor.current
+                                            },
+                                    )
+                                }
+                            }
                             IconButton(onClick = onShuffle) {
                                 Icon(
                                     imageVector = if (state.shuffle) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,

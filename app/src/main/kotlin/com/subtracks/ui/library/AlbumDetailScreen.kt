@@ -1,6 +1,7 @@
 package com.subtracks.ui.library
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FiberSmartRecord
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -212,10 +214,13 @@ fun AlbumDetailScreen(
                 art = coverArt(album?.coverArt, false),
                 thumbnailRef = coverArt(album?.coverArt, true),
                 name = album?.name.orEmpty(),
-                subtitle =
+                subtitle = artistName.orEmpty(),
+                comment =
                     listOfNotNull(
-                        artistName,
                         album?.year?.takeIf { it > 0 }?.toString(),
+                        songs.size.takeIf { it > 0 }?.let {
+                            resources.getQuantityString(R.plurals.resources_song_count, it, it)
+                        },
                     ).joinToString(" $DOT "),
                 onSubtitleClick = onArtistClick,
                 hasSongs = songs.isNotEmpty(),
@@ -242,20 +247,26 @@ fun AlbumDetailScreen(
                 }
                 lastDisc = disc
                 item(key = song.id) {
+                    Column(
+                        rowModifier.combinedClickable(
+                            onClick = { onSongClick(song.id) },
+                            onLongClick = {
+                                onSongLongClick(MenuTarget.Song(song, coverArt(album?.coverArt, true), downloads[song.id]))
+                            },
+                        ),
+                    ) {
                     SongRow(
                         song = song,
                         isPlaying = song.id == playingSongId,
                         trackNumber = song.track ?: discOrdinals[song.id],
                         durationSeconds = song.duration,
                         download = downloads[song.id],
-                        modifier =
-                            rowModifier.combinedClickable(
-                                onClick = { onSongClick(song.id) },
-                                onLongClick = {
-                                    onSongLongClick(MenuTarget.Song(song, coverArt(album?.coverArt, true), downloads[song.id]))
-                                },
-                            ),
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
+                    )
+                    }
                 }
             }
         },

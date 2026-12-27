@@ -49,4 +49,7 @@
     <string name="resources_album_name">Álbuns</string>
     <string name="resources_artist_name">Artists</string>
     <string name="resources_playlist_name">Playlists</string>
+    <string name="controls_lyrics">Letra</string>
+    <string name="lyrics_empty">Nenhuma letra encontrada para esta música</string>
+    <string name="lyrics_error">Não foi possível carregar a letra</string>
 </resources>

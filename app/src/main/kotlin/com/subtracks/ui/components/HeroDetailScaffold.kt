@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -63,7 +65,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,6 +77,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -96,6 +103,8 @@ private const val FADE_DISTANCE_DP = 64
  * to estimate the scroll offset for the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+private val MAX_HERO_HEIGHT = 440.dp
+
 @Composable
 fun HeroDetailScaffold(
     artwork: ArtworkColors?,
@@ -190,7 +199,11 @@ fun HeroDetailScaffold(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.graphicsLayer { alpha = barFraction }) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier =
+                                Modifier.drawBehind { drawCircle(Color.Black.copy(alpha = 0.35f * (1f - barFraction))) },
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.navigation_back),
@@ -292,91 +305,116 @@ fun HeroHeader(
     nameMaxLines: Int = 2,
 ) {
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, top = topInset + 24.dp, bottom = 24.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CoverArt(
-            ref = art,
-            name = name,
-            thumbnailRef = thumbnailRef,
-            square = false,
-            elevation = 3.dp,
-            modifier = Modifier.fillMaxWidth(0.86f),
-        )
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center,
-            maxLines = nameMaxLines,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val subtitleIsTarget = onSubtitleClick != null && subtitle.isNotEmpty() && comment.isNullOrBlank()
-        if (subtitleIsTarget) {
-            // The line plus the 4dp lead-in above and 8dp below: shorter than the 48dp
-            // recommendation, deliberately, so it stays 12dp clear of the controls rather
-            // than reaching down to them. Hugs the text instead of the row.
-            Box(
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val coverHeight = if (maxWidth < MAX_HERO_HEIGHT) maxWidth else MAX_HERO_HEIGHT
+            CoverArt(
+                ref = art,
+                name = name,
+                thumbnailRef = thumbnailRef,
                 modifier =
                     Modifier
-                        .heightIn(min = 32.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClickLabel = stringResource(R.string.open_artist),
-                        ) { onSubtitleClick() },
-                contentAlignment = Alignment.TopCenter,
+                        .fillMaxWidth()
+                        .height(coverHeight)
+                        // Its own layer, so the fade erases only the artwork and the gradient shows through.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(0.68f to Color.Black, 1f to Color.Transparent),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+            )
+            IconButton(
+                onClick = onMore,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = topInset + 8.dp, end = 12.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
             ) {
-                HeroSubtitle(subtitle, Modifier.padding(top = 4.dp))
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.more_options), tint = Color.White)
             }
-        } else if (subtitle.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            HeroSubtitle(subtitle)
         }
-        if (!comment.isNullOrBlank()) {
-            Spacer(Modifier.height(4.dp))
-            HeroSubtitle(comment)
-        }
-        if (!subtitleIsTarget) Spacer(Modifier.height(20.dp)) else Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = controlsModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val action = downloadStatus.action()
-            val canDelete = BulkDownloadAction.Delete in downloadStatus.actions()
-            Box(
-                modifier =
-                    Modifier
-                        .padding(start = 8.dp)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            enabled = hasSongs,
-                            role = Role.Button,
-                            onClick = { onDownloadAction(action) },
-                            onClickLabel = downloadActionLabel(action),
-                            onLongClick = if (canDelete) ({ onDownloadAction(BulkDownloadAction.Delete) }) else null,
-                            onLongClickLabel = if (canDelete) stringResource(R.string.delete_download) else null,
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (action) {
-                    BulkDownloadAction.Delete -> {
-                        Icon(
-                            imageVector = Icons.Rounded.DownloadDone,
-                            contentDescription = stringResource(R.string.delete_download),
-                            modifier = Modifier.size(28.dp),
-                        )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = nameMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotEmpty()) {
+                val click =
+                    if (onSubtitleClick != null) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.open_artist)) { onSubtitleClick() }
+                    } else {
+                        Modifier
                     }
+                HeroSubtitle(subtitle, click.padding(vertical = 4.dp))
+            }
+            if (!comment.isNullOrBlank()) HeroSubtitle(comment)
+            Row(
+                modifier = controlsModifier.fillMaxWidth().padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val circle = LocalContentColor.current.copy(alpha = 0.16f)
+                IconButton(
+                    onClick = onShuffle,
+                    enabled = hasSongs,
+                    modifier = Modifier.size(52.dp).background(circle, CircleShape),
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.controls_shuffle_play))
+                }
+                Button(
+                    onClick = onPlay,
+                    enabled = hasSongs,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    modifier = Modifier.weight(1f).height(52.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.controls_play), style = MaterialTheme.typography.titleMedium)
+                }
+                val action = downloadStatus.action()
+                val canDelete = BulkDownloadAction.Delete in downloadStatus.actions()
+                Box(
+                    modifier =
+                        Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(circle)
+                            .combinedClickable(
+                                enabled = hasSongs,
+                                role = Role.Button,
+                                onClick = { onDownloadAction(action) },
+                                onClickLabel = downloadActionLabel(action),
+                                onLongClick = if (canDelete) ({ onDownloadAction(BulkDownloadAction.Delete) }) else null,
+                                onLongClickLabel = if (canDelete) stringResource(R.string.delete_download) else null,
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (action) {
+                        BulkDownloadAction.Delete -> {
+                            Icon(Icons.Rounded.DownloadDone, contentDescription = stringResource(R.string.delete_download))
+                        }
 
-                    BulkDownloadAction.Cancel -> {
-                        Box(contentAlignment = Alignment.Center) {
+                        BulkDownloadAction.Cancel -> {
                             CircularProgressIndicator(
                                 progress = { downloadStatus.downloaded.toFloat() / downloadStatus.total },
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(28.dp),
                                 strokeWidth = 2.dp,
                             )
                             Icon(
@@ -385,65 +423,12 @@ fun HeroHeader(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                    }
 
-                    BulkDownloadAction.Download -> {
-                        Icon(
-                            Icons.Rounded.Download,
-                            contentDescription = stringResource(R.string.actions_download),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val dividerColor =
-                    if (hasSongs) {
-                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    }
-                Box(contentAlignment = Alignment.Center) {
-                    Row {
-                        FilledIconButton(
-                            onClick = onPlay,
-                            enabled = hasSongs,
-                            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                            modifier = Modifier.width(68.dp).height(48.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.controls_play),
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                        FilledIconButton(
-                            onClick = onShuffle,
-                            enabled = hasSongs,
-                            shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                            modifier = Modifier.width(68.dp).height(48.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                contentDescription = stringResource(R.string.controls_shuffle_play),
-                                modifier = Modifier.size(30.dp),
-                            )
+                        BulkDownloadAction.Download -> {
+                            Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.actions_download))
                         }
                     }
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(dividerColor),
-                    )
                 }
-            }
-            IconButton(onClick = onMore, modifier = Modifier.padding(end = 8.dp)) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.more_options))
             }
         }
     }

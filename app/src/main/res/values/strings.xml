@@ -401,4 +401,7 @@
         <item quantity="other">%1$d plays</item>
     </plurals>
 
+    <string name="controls_lyrics">Lyrics</string>
+    <string name="lyrics_empty">No lyrics found for this song</string>
+    <string name="lyrics_error">Could not load the lyrics</string>
 </resources>
