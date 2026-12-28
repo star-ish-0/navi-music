@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -27,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.subtracks.R
 import com.subtracks.data.model.ArtistRef
+import com.subtracks.ui.icons.AppIcons
 
 const val ARTIST_CHOOSER_TAG = "artistChooser"
 
@@ -61,7 +60,7 @@ fun ArtistChooserSheet(
             artists.forEach { artist ->
                 ListItem(
                     headlineContent = { Text(artist.name.ifBlank { stringResource(R.string.resources_filter_artist) }) },
-                    leadingContent = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                    leadingContent = { Icon(AppIcons.Person, contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { onArtistClick(artist) },
                 )

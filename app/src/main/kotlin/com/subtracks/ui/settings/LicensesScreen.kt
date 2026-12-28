@@ -2,8 +2,6 @@ package com.subtracks.ui.settings
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +16,7 @@ import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 import com.subtracks.R
+import com.subtracks.ui.icons.AppIcons
 
 @Composable
 fun LicensesRoute(
@@ -42,7 +41,7 @@ fun LicensesScreen(
                 title = { Text(stringResource(R.string.settings_about_actions_licenses)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
+                        Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
                     }
                 },
             )

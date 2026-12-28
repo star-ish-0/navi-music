@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -55,6 +53,8 @@ import com.subtracks.ui.components.MenuTarget
 import com.subtracks.ui.components.SearchField
 import com.subtracks.ui.home.AlbumListRow
 import com.subtracks.ui.home.ArtistListRow
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.library.PlaylistRow
 import com.subtracks.ui.library.SongRow
 import org.koin.compose.koinInject
@@ -73,7 +73,6 @@ private val ALL_FILTERS = SearchFilter.entries.toSet()
 
 @Composable
 fun SearchRoute(
-    onBack: () -> Unit,
     onAlbumClick: (Album) -> Unit,
     onArtistClick: (Artist) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
@@ -109,7 +108,6 @@ fun SearchRoute(
         coverArt = viewModel::coverArt,
         artistArt = { viewModel.artistArt(it) },
         playingSongId = playback.item?.id,
-        onBack = onBack,
         onAlbumClick = {
             focusManager.clearFocus()
             onAlbumClick(it)
@@ -150,7 +148,7 @@ fun SearchScreen(
     coverArt: (String?, Boolean) -> CoverArtRef? = { _, _ -> null },
     artistArt: (Artist) -> ArtistArt = { ArtistArt() },
     playingSongId: String? = null,
-    onBack: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onAlbumClick: (Album) -> Unit = {},
     onArtistClick: (Artist) -> Unit = {},
     onPlaylistClick: (Playlist) -> Unit = {},
@@ -173,8 +171,10 @@ fun SearchScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = backLabel)
+                    onBack?.let {
+                        IconButton(onClick = it) {
+                            Icon(AppIcons.ArrowBack, contentDescription = backLabel)
+                        }
                     }
                 },
                 title = {
@@ -237,6 +237,7 @@ private fun SearchFilterBar(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .padding(bottom = LocalBottomBarInset.current)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

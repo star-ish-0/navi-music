@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +55,7 @@ import com.subtracks.playback.PlaybackController
 import com.subtracks.ui.components.EmptyState
 import com.subtracks.ui.components.LoadingState
 import com.subtracks.ui.components.rememberViewportFill
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.library.SongRow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -505,7 +501,7 @@ fun QueueScreen(
                 title = { Text(stringResource(R.string.queue_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
+                        Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
                     }
                 },
             )
@@ -624,7 +620,7 @@ private fun QueueSectionHeader(
         if (onClear != null) {
             IconButton(onClick = onClear) {
                 Icon(
-                    Icons.Rounded.DeleteSweep,
+                    AppIcons.TrashFill,
                     contentDescription = stringResource(R.string.queue_clear_up_next),
                     modifier = Modifier.size(20.dp),
                 )
@@ -694,7 +690,7 @@ private fun QueueRowItem(
                 if (onRemove != null) {
                     IconButton(onClick = onRemove) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = AppIcons.Close,
                             contentDescription = stringResource(R.string.queue_remove),
                             modifier = Modifier.size(20.dp),
                         )
@@ -702,7 +698,7 @@ private fun QueueRowItem(
                 }
                 if (dragHandle != null) {
                     Box(modifier = Modifier.size(40.dp).then(dragHandle), contentAlignment = Alignment.Center) {
-                        Icon(imageVector = Icons.Rounded.DragHandle, contentDescription = stringResource(R.string.queue_reorder))
+                        Icon(imageVector = AppIcons.DragHandle, contentDescription = stringResource(R.string.queue_reorder))
                     }
                 }
             }

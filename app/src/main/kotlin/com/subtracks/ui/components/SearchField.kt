@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.subtracks.R
+import com.subtracks.ui.icons.AppIcons
 
 @Composable
 fun SearchField(
@@ -67,7 +65,7 @@ fun SearchField(
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Search,
+                imageVector = AppIcons.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -103,7 +101,7 @@ fun SearchField(
             if (showClose) {
                 IconButton(onClick = onClose) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = closeLabel,
                         modifier = Modifier.size(20.dp),
                     )

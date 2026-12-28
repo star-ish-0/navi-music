@@ -3,18 +3,21 @@ package com.subtracks.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subtracks.data.model.Artist
+import com.subtracks.data.model.AlbumSongItem
 import com.subtracks.data.model.ArtistAlbums
 import com.subtracks.data.model.ArtistBio
 import com.subtracks.data.model.BulkDownloadAction
 import com.subtracks.data.model.CoverArtRef
 import com.subtracks.data.model.DownloadList
 import com.subtracks.data.model.ListDownloadStatus
+import com.subtracks.data.model.Song
 import com.subtracks.data.repo.DownloadRepository
 import com.subtracks.data.repo.LibraryRepository
 import com.subtracks.data.repo.SourceRepository
 import com.subtracks.playback.PlaybackController
 import com.subtracks.ui.components.ArtistArt
 import com.subtracks.ui.components.artistArt
+import com.subtracks.ui.home.playSongInContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private const val TOP_SONGS_LIMIT = 30
+private const val LIKED_SONGS_LIMIT = 20
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ArtistDetailViewModel(
@@ -69,6 +75,18 @@ class ArtistDetailViewModel(
             .flatMapLatest { downloadRepository.statuses(it, DownloadList.Album) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    val topSongs: StateFlow<List<AlbumSongItem>> =
+        sourceId
+            .flatMapLatest { libraryRepository.artistTopSongs(it, artistId, TOP_SONGS_LIMIT) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val likedSongs: StateFlow<List<AlbumSongItem>> =
+        sourceId
+            .flatMapLatest { libraryRepository.artistLikedSongs(it, artistId, LIKED_SONGS_LIMIT) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun playSong(song: Song) = viewModelScope.playSongInContext(libraryRepository, playbackController, song)
+
     val artistBio: StateFlow<ArtistBio?> =
         sourceId
             .flatMapLatest { libraryRepository.artistBio(it, artistId) }
@@ -79,9 +97,6 @@ class ArtistDetailViewModel(
 
     private val _bioUnavailable = MutableStateFlow(false)
     val bioUnavailable: StateFlow<Boolean> = _bioUnavailable
-
-    private val _bioExpanded = MutableStateFlow(false)
-    val bioExpanded: StateFlow<Boolean> = _bioExpanded
 
     private var bioRefresh: Job? = null
 
@@ -108,14 +123,6 @@ class ArtistDetailViewModel(
                     _bioLoading.value = false
                 }
             }
-    }
-
-    fun expandBio() {
-        _bioExpanded.value = true
-    }
-
-    fun collapseBio() {
-        _bioExpanded.value = false
     }
 
     suspend fun downloadedBytes(

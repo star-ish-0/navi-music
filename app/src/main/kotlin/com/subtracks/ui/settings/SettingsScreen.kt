@@ -1,72 +1,75 @@
 package com.subtracks.ui.settings
 
+import android.content.Intent
 import android.content.res.Resources
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.subtracks.BuildConfig
 import com.subtracks.R
 import com.subtracks.data.model.Source
@@ -80,7 +83,9 @@ import com.subtracks.data.prefs.StreamQuality
 import com.subtracks.data.prefs.SyncMode
 import com.subtracks.log.Log
 import com.subtracks.ui.components.DismissOnRequest
-import com.subtracks.ui.components.rememberViewportFill
+import com.subtracks.ui.glass.GlassCircleButton
+import com.subtracks.ui.glass.rememberPageBackdrop
+import com.subtracks.ui.icons.AppIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -88,11 +93,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 
+private val ACTIVE_GREEN = Color(0xFF34C759)
+
 private val bitrateOptions = listOf(0, 24, 32, 64, 96, 128, 192, 256, 320)
 private val streamFormats = listOf(null, "mp3", "opus", "ogg", "webm", "aac", "flac")
 
-private const val PROJECT_HOMEPAGE = "https://github.com/austinried/subtracks"
-private const val SUPPORT_URL = "https://ko-fi.com/austinried"
+private const val PROJECT_HOMEPAGE = "https://github.com/star-ish-0/navi-music"
+private const val ISSUES_URL = "$PROJECT_HOMEPAGE/issues"
+
+private enum class SettingsPage {
+    Main,
+    Application,
+    Playback,
+    Storage,
+}
 
 private enum class SettingsDialog {
     WifiQuality,
@@ -196,7 +210,6 @@ fun SettingsRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     sources: List<Source>,
@@ -242,327 +255,294 @@ fun SettingsScreen(
     dismissals: Flow<Unit> = emptyFlow(),
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     DismissOnRequest(dismissals) { dialog = null }
-    val listState = rememberLazyListState()
-    val fill = rememberViewportFill(listState)
+    BackHandler(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val shareLabel = stringResource(R.string.settings_share_app)
+    val shareApp = {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, PROJECT_HOMEPAGE)
+        context.startActivity(Intent.createChooser(send, shareLabel))
+    }
+    val openUrl = { url: String ->
+        runCatching { uriHandler.openUri(url) }
+        Unit
+    }
+    val title =
+        stringResource(
+            when (page) {
+                SettingsPage.Main -> R.string.navigation_tabs_settings
+                SettingsPage.Application -> R.string.settings_application
+                SettingsPage.Playback -> R.string.settings_music_name
+                SettingsPage.Storage -> R.string.settings_storage
+            },
+        )
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.navigation_tabs_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.padding(padding).fillMaxSize(),
+    // Each page keeps its own scroll position.
+    key(page) {
+        SettingsPageFrame(
+            title = title,
+            onBack = if (page == SettingsPage.Main) null else ({ page = SettingsPage.Main }),
+            onClose = if (page == SettingsPage.Main) onBack else null,
+            modifier = modifier,
         ) {
-            item { SectionHeader(stringResource(R.string.settings_servers_name)) }
-            items(sources.size, key = { sources[it].id }) { index ->
-                val source = sources[index]
-                ListItem(
-                    headlineContent = { Text(source.name) },
-                    supportingContent = {
-                        Text(source.address, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    leadingContent = {
-                        RadioButton(
-                            selected = source.id == activeSourceId,
-                            onClick = { onSelectSource(source.id) },
-                        )
-                    },
-                    trailingContent = {
-                        IconButton(onClick = { onEditServer(source.id) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.edit_source_description, source.name))
+            when (page) {
+                SettingsPage.Main -> {
+                    item { SectionHeader(stringResource(R.string.settings_music_sources)) }
+                    item {
+                        SettingsCard {
+                            sources.forEach { source ->
+                                val active = source.id == activeSourceId
+                                SettingsRow(
+                                    title = source.name,
+                                    subtitle = source.address,
+                                    onClick = { if (active) onEditServer(source.id) else onSelectSource(source.id) },
+                                    onClickLabel =
+                                        stringResource(
+                                            if (active) R.string.edit_source_description else R.string.use_source_description,
+                                            source.name,
+                                        ),
+                                    trailing = {
+                                        if (active) {
+                                            Icon(
+                                                AppIcons.CheckCircle,
+                                                contentDescription = null,
+                                                tint = ACTIVE_GREEN,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        IconButton(onClick = { onEditServer(source.id) }) {
+                                            Icon(
+                                                AppIcons.ChevronRight,
+                                                contentDescription =
+                                                    stringResource(R.string.edit_source_description, source.name),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                            SettingsRow(
+                                title = stringResource(R.string.settings_servers_actions_add),
+                                icon = AppIcons.Add,
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                onClick = onAddServer,
+                                divider = false,
+                            )
                         }
-                    },
-                    modifier =
-                        Modifier.clickable(
-                            onClickLabel = stringResource(R.string.use_source_description, source.name),
-                        ) { onSelectSource(source.id) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Button(onClick = onAddServer) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.settings_servers_actions_add))
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(
+                                title = stringResource(R.string.settings_application),
+                                icon = AppIcons.Paintbrush,
+                                onClick = { page = SettingsPage.Application },
+                                trailing = { Chevron() },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_music_name),
+                                icon = AppIcons.PlayCircle,
+                                onClick = { page = SettingsPage.Playback },
+                                trailing = { Chevron() },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_storage),
+                                icon = AppIcons.Storage,
+                                onClick = { page = SettingsPage.Storage },
+                                trailing = { Chevron() },
+                                divider = false,
+                            )
+                        }
+                    }
+                    item { SectionHeader(stringResource(R.string.settings_about_name)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(title = shareLabel, icon = AppIcons.Share, onClick = shareApp)
+                            SettingsRow(
+                                title = stringResource(R.string.settings_report_issue),
+                                icon = AppIcons.Report,
+                                onClick = { openUrl(ISSUES_URL) },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_view_github),
+                                icon = AppIcons.Link,
+                                onClick = { openUrl(PROJECT_HOMEPAGE) },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_acknowledgements),
+                                icon = AppIcons.Acknowledgements,
+                                onClick = onOpenLicenses,
+                                trailing = { Chevron() },
+                                divider = false,
+                            )
+                        }
+                    }
+                    item {
+                        val version = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME)
+                        Text(
+                            if (BuildConfig.COMMIT_HASH.isEmpty()) version else "$version (${BuildConfig.COMMIT_HASH})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        )
+                    }
+                }
+
+                SettingsPage.Application -> {
+                    item { SectionHeader(stringResource(R.string.settings_network_name)) }
+                    item {
+                        SettingsCard {
+                            SwitchRow(
+                                title = stringResource(R.string.settings_network_options_offline_mode),
+                                subtitle =
+                                    stringResource(
+                                        if (offline) {
+                                            R.string.settings_network_options_offline_mode_on
+                                        } else {
+                                            R.string.settings_network_options_offline_mode_off
+                                        },
+                                    ),
+                                checked = offline,
+                                onCheckedChange = onOfflineChange,
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_sync_auto_title),
+                                subtitle = syncModeLabel(resources, syncMode),
+                                onClick = { dialog = SettingsDialog.SyncMode },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.sync_interval),
+                                subtitle = syncIntervalLabel(resources, syncInterval),
+                                onClick = { dialog = SettingsDialog.SyncInterval },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.sync_concurrency),
+                                subtitle = concurrencyLabel(resources, syncConcurrency),
+                                onClick = { dialog = SettingsDialog.SyncConcurrency },
+                                divider = false,
+                            )
+                        }
+                    }
+                    item { SectionHeader(stringResource(R.string.settings_library_name)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(
+                                title = stringResource(R.string.settings_sort_names_title),
+                                subtitle = sortNameModeLabel(resources, sortNameMode),
+                                onClick = { dialog = SettingsDialog.SortNames },
+                                divider = false,
+                            )
+                        }
+                    }
+                    item { SectionHeader(stringResource(R.string.settings_troubleshooting_name)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(
+                                title = stringResource(R.string.settings_about_actions_share_logs),
+                                icon = AppIcons.Share,
+                                onClick = onShareLogs,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.settings_about_verbose_logging),
+                                subtitle = stringResource(R.string.settings_about_verbose_logging_description),
+                                checked = verboseLogging,
+                                onCheckedChange = onVerboseLoggingChange,
+                                divider = false,
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.Playback -> {
+                    item { SectionHeader(stringResource(R.string.settings_network_name)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(
+                                title = stringResource(R.string.settings_network_options_max_bitrate_wifi_title),
+                                subtitle = qualityLabel(wifiQuality),
+                                onClick = { dialog = SettingsDialog.WifiQuality },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_network_options_max_bitrate_mobile_title),
+                                subtitle = qualityLabel(mobileQuality),
+                                onClick = { dialog = SettingsDialog.MobileQuality },
+                                divider = false,
+                            )
+                        }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                    item {
+                        SettingsCard {
+                            SwitchRow(
+                                title = stringResource(R.string.settings_music_options_scrobble_title),
+                                subtitle = stringResource(R.string.settings_music_options_scrobble_description_on),
+                                checked = scrobbling,
+                                onCheckedChange = onScrobblingChange,
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_replay_gain_title),
+                                subtitle = replayGainModeLabel(resources, replayGainMode),
+                                onClick = { dialog = SettingsDialog.ReplayGain },
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_replay_gain_preamp_title),
+                                subtitle = replayGainPreampLabel(resources, replayGainPreamp),
+                                onClick = { dialog = SettingsDialog.ReplayGainPreamp },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.settings_music_options_keep_screen_on_title),
+                                subtitle = stringResource(R.string.settings_music_options_keep_screen_on_description),
+                                checked = keepScreenOn,
+                                onCheckedChange = onKeepScreenOnChange,
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.settings_music_options_song_tap_title),
+                                subtitle = songTapBehaviorLabel(resources, songTapBehavior),
+                                onClick = { dialog = SettingsDialog.SongTap },
+                                divider = false,
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.Storage -> {
+                    item { SectionHeader(stringResource(R.string.downloads_title)) }
+                    item {
+                        SettingsCard {
+                            SettingsRow(
+                                title = stringResource(R.string.download_quality),
+                                subtitle = qualityLabel(downloadQuality),
+                                onClick = { dialog = SettingsDialog.DownloadQuality },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.download_over_mobile),
+                                subtitle =
+                                    stringResource(
+                                        if (downloadOverMetered) {
+                                            R.string.download_network_wifi_and_mobile
+                                        } else {
+                                            R.string.download_network_wifi_only
+                                        },
+                                    ),
+                                checked = downloadOverMetered,
+                                onCheckedChange = onDownloadOverMeteredChange,
+                            )
+                            SettingsRow(
+                                title = stringResource(R.string.manage_downloads),
+                                icon = AppIcons.Download,
+                                onClick = onOpenDownloads,
+                                trailing = { Chevron() },
+                                divider = false,
+                            )
+                        }
                     }
                 }
             }
-            item { SectionHeader(stringResource(R.string.settings_network_name)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_network_options_offline_mode)) },
-                    supportingContent = {
-                        Text(
-                            if (offline) {
-                                stringResource(R.string.settings_network_options_offline_mode_on)
-                            } else {
-                                stringResource(R.string.settings_network_options_offline_mode_off)
-                            },
-                        )
-                    },
-                    trailingContent = {
-                        Switch(checked = offline, onCheckedChange = onOfflineChange)
-                    },
-                    modifier = Modifier.clickable { onOfflineChange(!offline) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_network_options_max_bitrate_wifi_title)) },
-                    supportingContent = { Text(qualityLabel(wifiQuality)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.WifiQuality },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_network_options_max_bitrate_mobile_title)) },
-                    supportingContent = { Text(qualityLabel(mobileQuality)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.MobileQuality },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_sync_auto_title)) },
-                    supportingContent = { Text(syncModeLabel(LocalResources.current, syncMode)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.SyncMode },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.sync_interval)) },
-                    supportingContent = { Text(syncIntervalLabel(LocalResources.current, syncInterval)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.SyncInterval },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.sync_concurrency)) },
-                    supportingContent = { Text(concurrencyLabel(LocalResources.current, syncConcurrency)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.SyncConcurrency },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.settings_library_name)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_sort_names_title)) },
-                    supportingContent = { Text(sortNameModeLabel(LocalResources.current, sortNameMode)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.SortNames },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.settings_music_name)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_music_options_scrobble_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_music_options_scrobble_description_on)) },
-                    trailingContent = {
-                        Switch(
-                            checked = scrobbling,
-                            onCheckedChange = onScrobblingChange,
-                            colors =
-                                SwitchDefaults.colors(
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                                ),
-                        )
-                    },
-                    modifier = Modifier.clickable { onScrobblingChange(!scrobbling) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_replay_gain_title)) },
-                    supportingContent = { Text(replayGainModeLabel(LocalResources.current, replayGainMode)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.ReplayGain },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_replay_gain_preamp_title)) },
-                    supportingContent = { Text(replayGainPreampLabel(LocalResources.current, replayGainPreamp)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.ReplayGainPreamp },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_music_options_keep_screen_on_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_music_options_keep_screen_on_description)) },
-                    trailingContent = {
-                        Switch(
-                            checked = keepScreenOn,
-                            onCheckedChange = onKeepScreenOnChange,
-                            colors =
-                                SwitchDefaults.colors(
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                                ),
-                        )
-                    },
-                    modifier = Modifier.clickable { onKeepScreenOnChange(!keepScreenOn) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_music_options_song_tap_title)) },
-                    supportingContent = { Text(songTapBehaviorLabel(LocalResources.current, songTapBehavior)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.SongTap },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.downloads_title)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.download_quality)) },
-                    supportingContent = { Text(qualityLabel(downloadQuality)) },
-                    modifier = Modifier.clickable { dialog = SettingsDialog.DownloadQuality },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.download_over_mobile)) },
-                    supportingContent = {
-                        Text(
-                            if (downloadOverMetered) {
-                                stringResource(R.string.download_network_wifi_and_mobile)
-                            } else {
-                                stringResource(R.string.download_network_wifi_only)
-                            },
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = downloadOverMetered,
-                            onCheckedChange = onDownloadOverMeteredChange,
-                            colors =
-                                SwitchDefaults.colors(
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                                ),
-                        )
-                    },
-                    modifier = Modifier.clickable { onDownloadOverMeteredChange(!downloadOverMetered) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.manage_downloads)) },
-                    leadingContent = { Icon(Icons.Rounded.Download, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = onOpenDownloads),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.settings_troubleshooting_name)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_actions_share_logs)) },
-                    leadingContent = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = onShareLogs),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_verbose_logging)) },
-                    supportingContent = { Text(stringResource(R.string.settings_about_verbose_logging_description)) },
-                    trailingContent = {
-                        Switch(
-                            checked = verboseLogging,
-                            onCheckedChange = onVerboseLoggingChange,
-                            colors =
-                                SwitchDefaults.colors(
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                                ),
-                        )
-                    },
-                    modifier = Modifier.clickable { onVerboseLoggingChange(!verboseLogging) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.settings_about_name)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.app_name)) },
-                    supportingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
-                            if (BuildConfig.COMMIT_HASH.isNotEmpty()) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    BuildConfig.COMMIT_HASH,
-                                    color = MaterialTheme.colorScheme.outline,
-                                )
-                            }
-                        }
-                    },
-                    leadingContent = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_actions_licenses)) },
-                    leadingContent = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = onOpenLicenses),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_actions_project_homepage)) },
-                    supportingContent = { Text(PROJECT_HOMEPAGE) },
-                    leadingContent = { Icon(Icons.Rounded.Language, contentDescription = null) },
-                    modifier = Modifier.clickable { runCatching { uriHandler.openUri(PROJECT_HOMEPAGE) } },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_actions_support)) },
-                    supportingContent = { Text(SUPPORT_URL) },
-                    leadingContent = {
-                        Icon(
-                            Icons.Rounded.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable { runCatching { uriHandler.openUri(SUPPORT_URL) } },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item { Spacer(Modifier.height(fill)) }
         }
     }
 
@@ -951,7 +931,7 @@ private fun ReplayGainPreampDialog(
                         enabled = draft > MIN_REPLAY_GAIN_PREAMP_DB,
                     ) {
                         Icon(
-                            Icons.Rounded.Remove,
+                            AppIcons.Remove,
                             contentDescription = stringResource(R.string.settings_replay_gain_preamp_decrease),
                         )
                     }
@@ -970,7 +950,7 @@ private fun ReplayGainPreampDialog(
                         enabled = draft < MAX_REPLAY_GAIN_PREAMP_DB,
                     ) {
                         Icon(
-                            Icons.Rounded.Add,
+                            AppIcons.Add,
                             contentDescription = stringResource(R.string.settings_replay_gain_preamp_increase),
                         )
                     }
@@ -1094,8 +1074,162 @@ private fun <T> ChoiceGroup(
 private fun SectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp),
+    )
+}
+
+/** A page of the settings sheet: a centred title between floating glass buttons. */
+@Composable
+private fun SettingsPageFrame(
+    title: String,
+    onBack: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    val backdrop = rememberPageBackdrop()
+    val background = MaterialTheme.colorScheme.background
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier.fillMaxSize().background(background)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            contentPadding = PaddingValues(top = statusBar + 60.dp, bottom = navBar + 24.dp),
+            content = content,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(0f to background, 0.75f to background.copy(alpha = 0.9f), 1f to Color.Transparent))
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(44.dp)) {
+                onBack?.let {
+                    GlassCircleButton(backdrop, it) {
+                        Icon(
+                            AppIcons.ArrowBack,
+                            contentDescription = stringResource(R.string.navigation_back),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Box(Modifier.size(44.dp)) {
+                onClose?.let {
+                    GlassCircleButton(backdrop, it) {
+                        Icon(
+                            AppIcons.Close,
+                            contentDescription = stringResource(R.string.info_close),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The inset rounded group that holds related rows. */
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        content = content,
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    titleColor: Color = Color.Unspecified,
+    onClickLabel: String? = null,
+    divider: Boolean = true,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Column(Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon?.let {
+                Icon(it, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+                subtitle?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            trailing()
+        }
+        if (divider) {
+            HorizontalDivider(
+                Modifier.padding(start = if (icon == null) 20.dp else 58.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    divider: Boolean = true,
+) {
+    SettingsRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = { onCheckedChange(!checked) },
+        divider = divider,
+        trailing = {
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors =
+                    SwitchDefaults.colors(
+                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                    ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun Chevron() {
+    Icon(
+        AppIcons.ChevronRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(end = 8.dp).size(18.dp),
     )
 }

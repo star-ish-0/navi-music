@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +63,8 @@ import com.subtracks.ui.components.ItemActions
 import com.subtracks.ui.components.LoadingState
 import com.subtracks.ui.components.MenuTarget
 import com.subtracks.ui.components.ShuffleFab
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.library.PlaylistsContent
 import com.subtracks.ui.library.SongRow
 import kotlinx.coroutines.launch
@@ -159,7 +159,7 @@ fun HomeListScreen(
                 title = { Text(request.title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
+                        Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
                     }
                 },
                 modifier =
@@ -336,7 +336,7 @@ private fun SongsList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 88.dp),
+        contentPadding = PaddingValues(bottom = 88.dp + LocalBottomBarInset.current),
     ) {
         items(count = songs.itemCount, key = songs.itemKey { it.song.id }) { index ->
             val item = songs[index]
@@ -375,7 +375,7 @@ private fun AlbumsList(
     }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current),
     ) {
         items(count = albums.itemCount, key = albums.itemKey { it.id }) { index ->
             val album = albums[index]
@@ -459,7 +459,7 @@ private fun ArtistsList(
     }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current),
     ) {
         items(count = artists.itemCount, key = artists.itemKey { it.id }) { index ->
             val artist = artists[index]

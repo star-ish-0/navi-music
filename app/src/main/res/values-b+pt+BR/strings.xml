@@ -52,4 +52,32 @@
     <string name="controls_lyrics">Letra</string>
     <string name="lyrics_empty">Nenhuma letra encontrada para esta música</string>
     <string name="lyrics_error">Não foi possível carregar a letra</string>
+    <string name="home_favorite_songs">Músicas favoritas</string>
+    <string name="home_favorite_albums">Álbuns favoritos</string>
+    <string name="home_recently_played">Tocados recentemente</string>
+    <string name="home_heavy_rotation">Mais tocados</string>
+    <string name="home_from_your_artists">Novidades dos seus artistas</string>
+    <string name="home_your_playlists">Suas playlists</string>
+    <string name="home_updated">Atualizada %1$s</string>
+    <string name="library_songs">Músicas</string>
+    <string name="library_favorites">Favoritos</string>
+    <string name="artist_latest_release">Último lançamento</string>
+    <string name="artist_top_songs">Mais tocadas</string>
+    <string name="artist_liked_songs">Músicas curtidas</string>
+    <string name="artist_singles_eps">Singles e EPs</string>
+    <string name="settings_application">Aplicativo</string>
+    <string name="settings_storage">Armazenamento</string>
+    <string name="settings_music_sources">Fontes de música</string>
+    <string name="settings_share_app">Compartilhar o app</string>
+    <string name="settings_report_issue">Relatar um problema</string>
+    <string name="settings_view_github">Ver no GitHub</string>
+    <string name="settings_acknowledgements">Agradecimentos e licenças</string>
+    <string name="search_this_list">Buscar nesta lista</string>
+    <string name="list_options">Ordenar e filtrar</string>
+    <plurals name="song_count">
+        <item quantity="one">%d música</item>
+        <item quantity="other">%d músicas</item>
+    </plurals>
+    <string name="navigation_tabs_search">Busca</string>
+    <string name="actions_share">Compartilhar</string>
 </resources>

@@ -93,6 +93,44 @@ class LibraryRepository(
         limit: Int,
     ): Flow<List<Album>> = db.libraryDao().rediscoverAlbums(sourceId, cutoff, limit)
 
+    fun favoriteAlbums(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Album>> = db.libraryDao().favoriteAlbums(sourceId, limit)
+
+    fun addedFromYourArtists(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Album>> = db.libraryDao().addedFromYourArtists(sourceId, limit)
+
+    fun largestAlbumGenres(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<String>> = db.libraryDao().largestAlbumGenres(sourceId, limit)
+
+    fun albumsOfGenre(
+        sourceId: Long,
+        genre: String,
+        limit: Int,
+    ): Flow<List<Album>> = db.libraryDao().albumsOfGenre(sourceId, genre, limit)
+
+    fun latestPlaylists(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Playlist>> = db.libraryDao().latestPlaylists(sourceId, limit)
+
+    fun artistTopSongs(
+        sourceId: Long,
+        artistId: String,
+        limit: Int,
+    ): Flow<List<AlbumSongItem>> = db.libraryDao().artistTopSongs(sourceId, artistId, limit)
+
+    fun artistLikedSongs(
+        sourceId: Long,
+        artistId: String,
+        limit: Int,
+    ): Flow<List<AlbumSongItem>> = db.libraryDao().artistLikedSongs(sourceId, artistId, limit)
+
     fun recentlyStarredSongs(
         sourceId: Long,
         limit: Int,
@@ -108,6 +146,8 @@ class LibraryRepository(
         ) { db.libraryDao().albumsPaging(rediscoverAlbumsQuery(sourceId, starredFilter = 0, search = "", cutoff = rediscoverCutoff())) }
 
     fun starredSongs(sourceId: Long): Flow<PagingData<AlbumSongItem>> = pager(60) { db.libraryDao().starredSongs(sourceId) }
+
+    fun allSongs(sourceId: Long): Flow<PagingData<AlbumSongItem>> = pager(60) { db.libraryDao().allSongs(sourceId) }
 
     fun downloadedSongs(
         sourceId: Long,

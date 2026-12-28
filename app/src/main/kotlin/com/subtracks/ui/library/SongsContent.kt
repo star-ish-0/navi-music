@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -62,6 +59,7 @@ import com.subtracks.data.model.Song
 import com.subtracks.data.model.SongDownload
 import com.subtracks.ui.components.CoverArt
 import com.subtracks.ui.components.artistSubtitle
+import com.subtracks.ui.icons.AppIcons
 
 private val TRACK_COLUMN_WIDTH = 24.dp
 private val TIME_COLUMN_WIDTH = 36.dp
@@ -73,7 +71,7 @@ private val PLAY_SHADOW = Color.Black.copy(alpha = 0.6f)
 private val INNER_SHADOW_RADIUS = 8.dp
 private val INNER_SHADOW = Color.Black.copy(alpha = 0.85f)
 private val DIM = ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.6f, 0.6f, 0.6f, 1f) })
-private val PLAY_ARROW = Icons.Rounded.PlayArrow
+private val PLAY_ARROW = AppIcons.Play
 private val PLAY_ARROW_PATH: Path by lazy { buildVectorPath(PLAY_ARROW) }
 
 private fun buildVectorPath(vector: ImageVector): Path {
@@ -334,7 +332,7 @@ private fun DownloadBadge(download: SongDownload?) {
     when (download?.status) {
         DownloadStatus.Completed -> {
             Icon(
-                imageVector = Icons.Rounded.DownloadDone,
+                imageVector = AppIcons.Downloaded,
                 contentDescription = downloadedDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),

@@ -1,128 +1,86 @@
 package com.subtracks.ui.home
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryAdd
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.subtracks.R
 import com.subtracks.data.model.Album
 import com.subtracks.data.model.AlbumSongItem
-import com.subtracks.data.model.Artist
 import com.subtracks.data.model.CoverArtRef
 import com.subtracks.data.model.Playlist
 import com.subtracks.data.model.Song
 import com.subtracks.data.source.StarType
 import com.subtracks.playback.PlaybackController
-import com.subtracks.ui.components.ArtistArt
-import com.subtracks.ui.components.ArtistIcon
 import com.subtracks.ui.components.ContextMenuHost
-import com.subtracks.ui.components.CoverArt
+import com.subtracks.ui.components.CoverCard
 import com.subtracks.ui.components.EmptyState
 import com.subtracks.ui.components.ItemActions
 import com.subtracks.ui.components.LoadingState
 import com.subtracks.ui.components.MenuTarget
-import com.subtracks.ui.library.SongRow
+import com.subtracks.ui.components.SCREEN_PADDING
+import com.subtracks.ui.components.ShelfHeader
+import com.subtracks.ui.components.SongLine
+import com.subtracks.ui.components.artistSubtitle
+import com.subtracks.ui.components.statusBarScrim
+import com.subtracks.ui.glass.GlassCircleButton
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.glass.rememberPageBackdrop
+import com.subtracks.ui.icons.AppIcons
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-enum class HomeSection(
-    @param:StringRes val title: Int,
-) {
-    RecentlyPlayedAlbums(R.string.resources_sort_by_recently_played),
-    RecentlyPlayedArtists(R.string.home_section_recently_played_artists),
-    MostPlayedAlbums(R.string.home_section_most_played),
-    MostPlayedArtists(R.string.home_section_most_played_artists),
-    Genres(R.string.home_section_genres),
-    Decades(R.string.home_section_decades),
-    RecentlyStarredSongs(R.string.home_section_recently_starred),
-    RecentlyAddedAlbums(R.string.home_section_recently_added),
-    Rediscover(R.string.home_section_rediscover),
-    ;
-
-    companion object {
-        fun fromRoute(value: String?): HomeSection? = entries.firstOrNull { it.name == value }
-    }
-}
+/** Where the chevrons of the home shelves lead. */
+class HomeNavigation(
+    val album: (Album) -> Unit,
+    val playlist: (Playlist) -> Unit,
+    val allPlaylists: () -> Unit,
+    val favorites: () -> Unit,
+    val section: (HomeSection) -> Unit,
+    val genre: (String) -> Unit,
+    val settings: () -> Unit,
+)
 
 @Composable
 fun HomeRoute(
-    onAlbumClick: (Album) -> Unit,
-    onArtistClick: (Artist) -> Unit,
-    onPlaylistClick: (Playlist) -> Unit,
+    navigation: HomeNavigation,
+    listState: LazyListState,
     onViewAlbum: (String) -> Unit,
     onViewArtist: (String) -> Unit,
-    onMore: (HomeSection) -> Unit,
-    onDownloadedMore: (OfflineListKind) -> Unit,
-    onGenreClick: (String) -> Unit,
-    onDecadeClick: (Long) -> Unit,
     contextMenuHost: ContextMenuHost? = null,
     setStar: (StarType, String, Boolean) -> Unit,
-    topInset: Dp,
-    bottomInset: Dp,
     viewModel: HomeViewModel = koinViewModel(),
     playbackController: PlaybackController = koinInject(),
 ) {
     val offline by viewModel.offline.collectAsStateWithLifecycle()
+    val feed by viewModel.feed.collectAsStateWithLifecycle()
     val playback by playbackController.state.collectAsStateWithLifecycle()
     val actions =
         ItemActions(
@@ -132,671 +90,249 @@ fun HomeRoute(
             viewAlbum = onViewAlbum,
             viewArtist = onViewArtist,
         )
-    val onLongClick: (MenuTarget) -> Unit = { contextMenuHost?.show(it, actions) }
-    if (offline) {
-        OfflineHomeScreen(
-            albums = viewModel.downloadedAlbums.collectAsLazyPagingItems(),
-            artists = viewModel.downloadedArtists.collectAsLazyPagingItems(),
-            playlists = viewModel.downloadedPlaylists.collectAsLazyPagingItems(),
-            songs = viewModel.downloadedSongs.collectAsStateWithLifecycle(initialValue = emptyList()).value,
-            coverArt = viewModel::coverArt,
-            artistArt = { viewModel.artistArt(it) },
-            playingSongId = playback.item?.id,
-            topInset = topInset,
-            bottomInset = bottomInset,
-            onAlbumClick = onAlbumClick,
-            onArtistClick = onArtistClick,
-            onPlaylistClick = onPlaylistClick,
-            onSongPlay = viewModel::playDownloaded,
-            onLongClick = onLongClick,
-            onMore = onDownloadedMore,
-        )
-    } else {
-        val feed by viewModel.feed.collectAsStateWithLifecycle()
-        HomeScreen(
-            feed = feed,
-            coverArt = viewModel::coverArt,
-            artistArt = { viewModel.artistArt(it) },
-            playingSongId = playback.item?.id,
-            topInset = topInset,
-            bottomInset = bottomInset,
-            onAlbumClick = onAlbumClick,
-            onArtistClick = onArtistClick,
-            onPlayStarred = viewModel::playStarred,
-            onLongClick = onLongClick,
-            onMore = onMore,
-            onGenreClick = onGenreClick,
-            onDecadeClick = onDecadeClick,
-            onSync = viewModel::sync,
-        )
-    }
-}
+    val onMenu: (MenuTarget) -> Unit = { contextMenuHost?.show(it, actions) }
+    val backdrop = rememberPageBackdrop()
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = LocalBottomBarInset.current
 
-@Composable
-fun HomeScreen(
-    feed: HomeFeed,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    playingSongId: String?,
-    modifier: Modifier = Modifier,
-    artistArt: (Artist) -> ArtistArt = { ArtistArt() },
-    topInset: Dp = 0.dp,
-    bottomInset: Dp = 0.dp,
-    onAlbumClick: (Album) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
-    onPlayStarred: (Song) -> Unit = {},
-    onLongClick: (MenuTarget) -> Unit = {},
-    onMore: (HomeSection) -> Unit = {},
-    onGenreClick: (String) -> Unit = {},
-    onDecadeClick: (Long) -> Unit = {},
-    onSync: () -> Unit = {},
-) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        if (feed.loading) {
-            LoadingState(modifier)
-            return@CompositionLocalProvider
-        }
-        if (feed.isEmpty()) {
-            EmptyState(
-                text = stringResource(R.string.home_empty),
-                modifier = modifier,
-                actionLabel = stringResource(R.string.sync),
-                onAction = onSync,
-            )
-            return@CompositionLocalProvider
-        }
-        LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topInset + 8.dp, bottom = bottomInset + 24.dp),
-        ) {
-            homeTitle()
-            albumRow(
-                HomeSection.RecentlyAddedAlbums,
-                feed.recentlyAddedAlbums,
-                coverArt,
-                onAlbumClick,
-                onLongClick,
-                onMore,
-            )
-            artistRow(
-                HomeSection.RecentlyPlayedArtists,
-                feed.recentlyPlayedArtists,
-                coverArt,
-                artistArt,
-                onArtistClick,
-                onLongClick,
-                onMore,
-            )
-            homeSongs(
-                HomeSection.RecentlyStarredSongs,
-                feed.recentlyStarredSongs,
-                coverArt,
-                playingSongId,
-                onPlayStarred,
-                onLongClick,
-                onMore,
-            )
-            albumRow(
-                HomeSection.MostPlayedAlbums,
-                feed.mostPlayedAlbums,
-                coverArt,
-                onAlbumClick,
-                onLongClick,
-                onMore,
-            )
-            genreBlock(HomeSection.Genres, feed.genres, onGenreClick, onMore)
-            albumRow(
-                HomeSection.RecentlyPlayedAlbums,
-                feed.recentlyPlayedAlbums,
-                coverArt,
-                onAlbumClick,
-                onLongClick,
-                onMore,
-            )
-            artistRow(
-                HomeSection.MostPlayedArtists,
-                feed.mostPlayedArtists,
-                coverArt,
-                artistArt,
-                onArtistClick,
-                onLongClick,
-                onMore,
-            )
-            decadeRow(HomeSection.Decades, feed.decades, onDecadeClick, onMore)
-            albumRow(
-                HomeSection.Rediscover,
-                feed.rediscoverAlbums,
-                coverArt,
-                onAlbumClick,
-                onLongClick,
-                onMore,
-            )
-        }
-    }
-}
-
-private fun LazyListScope.homeTitle() {
-    item(key = "home-title") {
-        Text(
-            text = stringResource(R.string.navigation_tabs_home),
-            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(start = 20.dp, end = 72.dp, top = 56.dp, bottom = 4.dp),
-        )
-    }
-}
-
-@Composable
-fun OfflineHomeScreen(
-    albums: LazyPagingItems<Album>,
-    artists: LazyPagingItems<Artist>,
-    playlists: LazyPagingItems<Playlist>,
-    songs: List<AlbumSongItem>,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    playingSongId: String?,
-    modifier: Modifier = Modifier,
-    artistArt: (Artist) -> ArtistArt = { ArtistArt() },
-    topInset: Dp = 0.dp,
-    bottomInset: Dp = 0.dp,
-    onAlbumClick: (Album) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
-    onPlaylistClick: (Playlist) -> Unit = {},
-    onSongPlay: (Song) -> Unit = {},
-    onLongClick: (MenuTarget) -> Unit = {},
-    onMore: (OfflineListKind) -> Unit = {},
-) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topInset + 8.dp, bottom = bottomInset + 24.dp),
-        ) {
-            homeTitle()
-            downloadedAlbumRow(albums, coverArt, onAlbumClick, onLongClick) { onMore(OfflineListKind.Albums) }
-            downloadedArtistRow(artists, artistArt, onArtistClick, onLongClick) { onMore(OfflineListKind.Artists) }
-            downloadedPlaylistRow(playlists, coverArt, onPlaylistClick, onLongClick) { onMore(OfflineListKind.Playlists) }
-            songList(
-                key = "downloaded-songs",
-                title = R.string.home_downloaded_songs,
-                icon = Icons.Rounded.MusicNote,
-                songs = songs,
-                coverArt = coverArt,
-                playingSongId = playingSongId,
-                onSongPlay = onSongPlay,
-                onLongClick = onLongClick,
-                onMore = { onMore(OfflineListKind.Songs) },
-            )
-        }
-    }
-}
-
-private fun LazyListScope.downloadedAlbumRow(
-    albums: LazyPagingItems<Album>,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    onAlbumClick: (Album) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: () -> Unit,
-) {
-    if (albums.itemCount == 0) return
-    item(key = "downloaded-albums-header") {
-        HomeSectionHeader(R.string.home_downloaded_albums, Icons.Rounded.Album) { onMore() }
-    }
-    item(key = "downloaded-albums-row") {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(TILE_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
-        ) {
-            items(count = albums.itemCount, key = albums.itemKey { it.id }) { index ->
-                val album = albums[index]
-                if (album != null) {
-                    val ref = coverArt(album.coverArt, true)
-                    AlbumTile(
-                        album = album,
-                        ref = ref,
-                        onClick = { onAlbumClick(album) },
-                        onLongClick = { onLongClick(MenuTarget.Album(album, ref)) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.downloadedArtistRow(
-    artists: LazyPagingItems<Artist>,
-    artistArt: (Artist) -> ArtistArt,
-    onArtistClick: (Artist) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: () -> Unit,
-) {
-    if (artists.itemCount == 0) return
-    item(key = "downloaded-artists-header") {
-        HomeSectionHeader(R.string.home_downloaded_artists, Icons.Rounded.Person) { onMore() }
-    }
-    item(key = "downloaded-artists-row") {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(ARTIST_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
-        ) {
-            items(count = artists.itemCount, key = artists.itemKey { it.id }) { index ->
-                val artist = artists[index]
-                if (artist != null) {
-                    val art = artistArt(artist)
-                    ArtistTile(
-                        artist = artist,
-                        art = art,
-                        onClick = { onArtistClick(artist) },
-                        onLongClick = { onLongClick(MenuTarget.Artist(artist, art.primary)) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.downloadedPlaylistRow(
-    playlists: LazyPagingItems<Playlist>,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    onPlaylistClick: (Playlist) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: () -> Unit,
-) {
-    if (playlists.itemCount == 0) return
-    item(key = "downloaded-playlists-header") {
-        HomeSectionHeader(R.string.home_downloaded_playlists, Icons.AutoMirrored.Rounded.PlaylistPlay) { onMore() }
-    }
-    item(key = "downloaded-playlists-row") {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(TILE_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
-        ) {
-            items(count = playlists.itemCount, key = playlists.itemKey { it.id }) { index ->
-                val playlist = playlists[index]
-                if (playlist != null) {
-                    val ref = coverArt(playlist.coverArt, true)
-                    PlaylistTile(
-                        playlist = playlist,
-                        ref = ref,
-                        onClick = { onPlaylistClick(playlist) },
-                        onLongClick = { onLongClick(MenuTarget.Playlist(playlist, ref)) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistTile(
-    playlist: Playlist,
-    ref: CoverArtRef?,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.width(TILE_SIZE).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        CoverArt(
-            ref = ref,
-            name = playlist.name,
-            modifier = Modifier.size(TILE_SIZE).clip(RoundedCornerShape(2.dp)),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = playlist.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private fun HomeFeed.isEmpty(): Boolean =
-    recentlyPlayedAlbums.isEmpty() &&
-        recentlyPlayedArtists.isEmpty() &&
-        mostPlayedAlbums.isEmpty() &&
-        mostPlayedArtists.isEmpty() &&
-        genres.isEmpty() &&
-        decades.isEmpty() &&
-        recentlyStarredSongs.isEmpty() &&
-        recentlyAddedAlbums.isEmpty() &&
-        rediscoverAlbums.isEmpty()
-
-@Composable
-private fun HomeSectionHeader(
-    @StringRes title: Int,
-    icon: ImageVector,
-    onMore: (() -> Unit)?,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 24.dp, bottom = 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        if (onMore != null) {
-            TextButton(onClick = onMore) {
-                Text(stringResource(R.string.controls_more))
-            }
-        }
-    }
-}
-
-private val HomeSection.icon: ImageVector
-    get() =
-        when (this) {
-            HomeSection.RecentlyPlayedAlbums -> Icons.Rounded.History
-            HomeSection.RecentlyPlayedArtists -> Icons.Rounded.Groups
-            HomeSection.MostPlayedAlbums -> Icons.AutoMirrored.Rounded.TrendingUp
-            HomeSection.MostPlayedArtists -> Icons.Rounded.LocalFireDepartment
-            HomeSection.Genres -> Icons.Rounded.Category
-            HomeSection.Decades -> Icons.Rounded.CalendarMonth
-            HomeSection.RecentlyStarredSongs -> Icons.Rounded.Star
-            HomeSection.RecentlyAddedAlbums -> Icons.Rounded.LibraryAdd
-            HomeSection.Rediscover -> Icons.Rounded.Replay
-        }
-
-private val TILE_SIZE = 132.dp
-private val ARTIST_TILE_SIZE = 104.dp
-private val TILE_SPACING = 8.dp
-private val ARTIST_SPACING = 16.dp
-private val SECTION_CONTENT_TOP = 4.dp
-private val GENRE_ROW_SPACING = 2.dp
-private const val GENRE_ROWS = 3
-private const val GENRE_CHIP_WIDTH = 6
-
-internal fun brickRows(
-    genres: List<String>,
-    rows: Int,
-): List<List<String>> {
-    if (rows < 2) return listOf(genres)
-    val balanced = List(rows) { mutableListOf<String>() }
-    val widths = LongArray(rows)
-    genres.forEach { genre ->
-        val shortest = widths.indices.minBy { widths[it] }
-        balanced[shortest] += genre
-        widths[shortest] += genre.length + GENRE_CHIP_WIDTH
-    }
-    return balanced
-}
-
-private const val REVEAL_NEAR_FRONT = 1
-
-internal fun shouldRevealNewFront(
-    previousKey: Any?,
-    firstKey: Any?,
-    insertedCount: Int,
-    firstVisibleItemIndex: Int,
-): Boolean =
-    firstKey != null &&
-        previousKey != null &&
-        previousKey != firstKey &&
-        insertedCount >= 0 &&
-        firstVisibleItemIndex - insertedCount <= REVEAL_NEAR_FRONT
-
-/**
- * Scrolls a row back to the front when a new first item appears while it is already at/near the
- * start. The lazy layout anchors to the previously visible key, so a row at the start advances by
- * the number of prepended items; subtracting that recovers the position the user was actually at.
- */
-@Composable
-internal fun <T> RevealNewFrontItem(
-    items: List<T>,
-    state: LazyListState,
-    key: (T) -> Any?,
-) {
-    val firstKey = items.firstOrNull()?.let(key)
-    var previous by remember { mutableStateOf<Any?>(null) }
-    LaunchedEffect(firstKey) {
-        val oldFront = previous
-        val inserted = if (oldFront != null) items.indexOfFirst { key(it) == oldFront } else -1
-        if (shouldRevealNewFront(oldFront, firstKey, inserted, state.firstVisibleItemIndex)) {
-            state.animateScrollToItem(0)
-        }
-        if (firstKey != null) previous = firstKey
-    }
-}
-
-private fun LazyListScope.albumRow(
-    section: HomeSection,
-    albums: List<Album>,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    onAlbumClick: (Album) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: (HomeSection) -> Unit,
-) {
-    if (albums.isEmpty()) return
-    item(key = "${section.name}-header") {
-        HomeSectionHeader(section.title, section.icon) { onMore(section) }
-    }
-    item(key = "${section.name}-row") {
-        val rowState = rememberLazyListState()
-        RevealNewFrontItem(albums, rowState) { it.id }
-        LazyRow(
-            state = rowState,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(TILE_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
-        ) {
-            items(albums, key = { it.id }) { album ->
-                val ref = coverArt(album.coverArt, true)
-                AlbumTile(
-                    album = album,
-                    ref = ref,
-                    onClick = { onAlbumClick(album) },
-                    onLongClick = { onLongClick(MenuTarget.Album(album, ref)) },
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            if (!offline && feed.loading) {
+                LoadingState()
+            } else if (!offline && feed.isEmpty) {
+                EmptyState(
+                    text = stringResource(R.string.home_empty),
+                    actionLabel = stringResource(R.string.sync),
+                    onAction = viewModel::sync,
                 )
-            }
-        }
-    }
-}
-
-private fun LazyListScope.artistRow(
-    section: HomeSection,
-    artists: List<Artist>,
-    coverArt: (String?, Boolean) -> CoverArtRef?,
-    artistArt: (Artist) -> ArtistArt,
-    onArtistClick: (Artist) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: (HomeSection) -> Unit,
-) {
-    if (artists.isEmpty()) return
-    item(key = "${section.name}-header") {
-        HomeSectionHeader(section.title, section.icon) { onMore(section) }
-    }
-    item(key = "${section.name}-row") {
-        val rowState = rememberLazyListState()
-        RevealNewFrontItem(artists, rowState) { it.id }
-        LazyRow(
-            state = rowState,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(ARTIST_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
-        ) {
-            items(artists, key = { it.id }) { artist ->
-                val art = artistArt(artist)
-                ArtistTile(
-                    artist = artist,
-                    art = art,
-                    onClick = { onArtistClick(artist) },
-                    onLongClick = { onLongClick(MenuTarget.Artist(artist, art.primary)) },
-                )
-            }
-        }
-    }
-}
-
-private fun LazyListScope.genreBlock(
-    section: HomeSection,
-    genres: List<String>,
-    onGenreClick: (String) -> Unit,
-    onMore: (HomeSection) -> Unit,
-) {
-    if (genres.isEmpty()) return
-    item(key = "${section.name}-header") {
-        HomeSectionHeader(section.title, section.icon) { onMore(section) }
-    }
-    item(key = "${section.name}-row") {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = SECTION_CONTENT_TOP),
-        ) {
-            val rows = remember(genres) { brickRows(genres, GENRE_ROWS) }
-            Column(verticalArrangement = Arrangement.spacedBy(GENRE_ROW_SPACING)) {
-                rows.forEach { rowGenres ->
-                    if (rowGenres.isEmpty()) return@forEach
-                    Row(horizontalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
-                        rowGenres.forEach { genre ->
-                            AssistChip(onClick = { onGenreClick(genre) }, label = { Text(genre) })
+            } else {
+                val downloadedAlbums = viewModel.downloadedAlbums.collectAsLazyPagingItems()
+                val downloadedSongs by viewModel.downloadedSongs.collectAsStateWithLifecycle(initialValue = emptyList())
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = statusBar + 56.dp, bottom = bottom + 16.dp),
+                ) {
+                    item(key = "title") {
+                        Text(
+                            stringResource(R.string.navigation_tabs_home),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            ),
+                            modifier = Modifier.padding(horizontal = SCREEN_PADDING),
+                        )
+                    }
+                    if (offline) {
+                        val albums = List(downloadedAlbums.itemCount.coerceAtMost(20)) { downloadedAlbums.peek(it) }.filterNotNull()
+                        albumShelf("downloaded", R.string.home_downloaded_albums, albums, viewModel::coverArt, navigation, onMenu)
+                        songShelf(
+                            R.string.home_downloaded_songs,
+                            downloadedSongs,
+                            viewModel::coverArt,
+                            playback.item?.id,
+                            viewModel::playDownloaded,
+                            onMenu,
+                            onHeader = null,
+                        )
+                    } else {
+                        playlistShelf(feed.playlists, viewModel::coverArt, navigation, onMenu)
+                        songShelf(
+                            R.string.home_favorite_songs,
+                            feed.favoriteSongs,
+                            viewModel::coverArt,
+                            playback.item?.id,
+                            viewModel::playStarred,
+                            onMenu,
+                            onHeader = navigation.favorites,
+                        )
+                        albumShelf(
+                            "favorite",
+                            R.string.home_favorite_albums,
+                            feed.favoriteAlbums,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                            onHeader = navigation.favorites,
+                        )
+                        albumShelf(
+                            "recent",
+                            R.string.home_recently_played,
+                            feed.recentlyPlayed,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                            onHeader = { navigation.section(HomeSection.RecentlyPlayedAlbums) },
+                        )
+                        albumShelf(
+                            "rotation",
+                            R.string.home_heavy_rotation,
+                            feed.heavyRotation,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                            onHeader = { navigation.section(HomeSection.MostPlayedAlbums) },
+                        )
+                        albumShelf(
+                            "rediscover",
+                            R.string.home_section_rediscover,
+                            feed.rediscover,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                            onHeader = { navigation.section(HomeSection.Rediscover) },
+                        )
+                        albumShelf(
+                            "your-artists",
+                            R.string.home_from_your_artists,
+                            feed.fromYourArtists,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                        )
+                        albumShelf(
+                            "added",
+                            R.string.home_section_recently_added,
+                            feed.recentlyAdded,
+                            viewModel::coverArt,
+                            navigation,
+                            onMenu,
+                            onHeader = { navigation.section(HomeSection.RecentlyAddedAlbums) },
+                        )
+                        feed.genreShelves.forEach { shelf ->
+                            item(key = "genre-header-${shelf.genre}") {
+                                ShelfHeader(shelf.genre, onClick = { navigation.genre(shelf.genre) })
+                            }
+                            item(key = "genre-row-${shelf.genre}") {
+                                AlbumRow(shelf.albums, viewModel::coverArt, navigation, onMenu)
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-private fun LazyListScope.decadeRow(
-    section: HomeSection,
-    decades: List<Long>,
-    onDecadeClick: (Long) -> Unit,
-    onMore: (HomeSection) -> Unit,
-) {
-    if (decades.isEmpty()) return
-    item(key = "${section.name}-header") {
-        HomeSectionHeader(section.title, section.icon) { onMore(section) }
-    }
-    item(key = "${section.name}-row") {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(TILE_SPACING),
-            modifier = Modifier.padding(top = SECTION_CONTENT_TOP),
+        Box(Modifier.align(Alignment.TopStart).statusBarScrim())
+        Row(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = SCREEN_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(decades, key = { it }) { decade ->
-                AssistChip(onClick = { onDecadeClick(decade) }, label = { Text(stringResource(R.string.home_decade, decade)) })
+            if (offline) {
+                GlassCircleButton(backdrop, viewModel::exitOffline) {
+                    Icon(
+                        AppIcons.CloudOff,
+                        contentDescription = stringResource(R.string.offline_mode_status),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            GlassCircleButton(backdrop, navigation.settings) {
+                Icon(
+                    AppIcons.Settings,
+                    contentDescription = stringResource(R.string.navigation_tabs_settings),
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
     }
 }
 
-private fun LazyListScope.homeSongs(
-    section: HomeSection,
-    songs: List<AlbumSongItem>,
+private fun LazyListScope.playlistShelf(
+    playlists: List<Playlist>,
     coverArt: (String?, Boolean) -> CoverArtRef?,
-    playingSongId: String?,
-    onSongPlay: (Song) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: (HomeSection) -> Unit,
-) = songList(
-    key = section.name,
-    title = section.title,
-    icon = section.icon,
-    songs = songs,
-    coverArt = coverArt,
-    playingSongId = playingSongId,
-    onSongPlay = onSongPlay,
-    onLongClick = onLongClick,
-    onMore = { onMore(section) },
-)
+    navigation: HomeNavigation,
+    onMenu: (MenuTarget) -> Unit,
+) {
+    if (playlists.isEmpty()) return
+    item(key = "playlists-header") {
+        ShelfHeader(stringResource(R.string.home_your_playlists), onClick = navigation.allPlaylists)
+    }
+    item(key = "playlists-row") {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = SCREEN_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(playlists, key = { it.id }) { playlist ->
+                val changed = playlist.changed.takeIf { it > 0 } ?: playlist.created
+                CoverCard(
+                    cover = coverArt(playlist.coverArt, false),
+                    title = playlist.name,
+                    subtitle =
+                        changed.takeIf { it > 0 }?.let {
+                            stringResource(
+                                R.string.home_updated,
+                                DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString(),
+                            )
+                        },
+                    detail =
+                        pluralStringResource(R.plurals.song_count, playlist.songCount.toInt(), playlist.songCount.toInt()),
+                    coverModifier = Modifier.size(250.dp),
+                    corner = 12.dp,
+                    modifier = Modifier.size(width = 250.dp, height = 314.dp),
+                    onClick = { navigation.playlist(playlist) },
+                    onLongClick = { onMenu(MenuTarget.Playlist(playlist, coverArt(playlist.coverArt, true))) },
+                )
+            }
+        }
+    }
+}
 
-private fun LazyListScope.songList(
-    key: String,
-    @StringRes title: Int,
-    icon: ImageVector,
+private fun LazyListScope.songShelf(
+    title: Int,
     songs: List<AlbumSongItem>,
     coverArt: (String?, Boolean) -> CoverArtRef?,
     playingSongId: String?,
-    onSongPlay: (Song) -> Unit,
-    onLongClick: (MenuTarget) -> Unit,
-    onMore: (() -> Unit)?,
+    onPlay: (Song) -> Unit,
+    onMenu: (MenuTarget) -> Unit,
+    onHeader: (() -> Unit)?,
 ) {
     if (songs.isEmpty()) return
-    item(key = "$key-header") {
-        HomeSectionHeader(title, icon, onMore)
-    }
-    items(songs, key = { it.song.id }) { item ->
-        SongRow(
-            song = item.song,
-            coverArtId = item.coverArt,
-            coverArt = coverArt,
-            isPlaying = item.song.id == playingSongId,
-            durationSeconds = item.song.duration,
-            modifier =
-                Modifier.combinedClickable(
-                    onClick = { onSongPlay(item.song) },
-                    onLongClick = { onLongClick(MenuTarget.Song(item.song, coverArt(item.coverArt, true))) },
-                ),
+    item(key = "songs-header-$title") { ShelfHeader(stringResource(title), onClick = onHeader) }
+    items(songs, key = { "song-$title-${it.song.id}" }) { item ->
+        val cover = coverArt(item.coverArt, true)
+        SongLine(
+            title = item.song.title,
+            subtitle = artistSubtitle(item.song.artist, item.song.artists),
+            cover = cover,
+            playing = item.song.id == playingSongId,
+            onClick = { onPlay(item.song) },
+            onMore = { onMenu(MenuTarget.Song(item.song, cover)) },
         )
     }
 }
 
-@Composable
-private fun AlbumTile(
-    album: Album,
-    ref: CoverArtRef?,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+private fun LazyListScope.albumShelf(
+    key: String,
+    title: Int,
+    albums: List<Album>,
+    coverArt: (String?, Boolean) -> CoverArtRef?,
+    navigation: HomeNavigation,
+    onMenu: (MenuTarget) -> Unit,
+    onHeader: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier.width(TILE_SIZE).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        CoverArt(
-            ref = ref,
-            name = album.name,
-            modifier = Modifier.size(TILE_SIZE).clip(RoundedCornerShape(2.dp)),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = album.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = album.albumArtist.orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    if (albums.isEmpty()) return
+    item(key = "$key-header") { ShelfHeader(stringResource(title), onClick = onHeader) }
+    item(key = "$key-row") { AlbumRow(albums, coverArt, navigation, onMenu) }
 }
 
 @Composable
-private fun ArtistTile(
-    artist: Artist,
-    art: ArtistArt,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+private fun AlbumRow(
+    albums: List<Album>,
+    coverArt: (String?, Boolean) -> CoverArtRef?,
+    navigation: HomeNavigation,
+    onMenu: (MenuTarget) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.width(ARTIST_TILE_SIZE).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = SCREEN_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ArtistIcon(
-            artist = artist,
-            art = art,
-            modifier = Modifier.size(ARTIST_TILE_SIZE).clip(CircleShape),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = artist.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        items(albums, key = { it.id }) { album ->
+            CoverCard(
+                cover = coverArt(album.coverArt, false),
+                title = album.name,
+                subtitle = album.albumArtist,
+                modifier = Modifier.size(width = 160.dp, height = 206.dp),
+                onClick = { navigation.album(album) },
+                onLongClick = { onMenu(MenuTarget.Album(album, coverArt(album.coverArt, true))) },
+            )
+        }
     }
 }

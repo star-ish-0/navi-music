@@ -404,4 +404,30 @@
     <string name="controls_lyrics">Lyrics</string>
     <string name="lyrics_empty">No lyrics found for this song</string>
     <string name="lyrics_error">Could not load the lyrics</string>
+    <string name="home_favorite_songs">Favorite Songs</string>
+    <string name="home_favorite_albums">Favorite Albums</string>
+    <string name="home_recently_played">Recently Played</string>
+    <string name="home_heavy_rotation">Heavy Rotation</string>
+    <string name="home_from_your_artists">New From Your Artists</string>
+    <string name="home_your_playlists">Your Playlists</string>
+    <string name="home_updated">Updated %1$s</string>
+    <string name="library_songs">Songs</string>
+    <string name="library_favorites">Favorites</string>
+    <string name="artist_latest_release">Latest Release</string>
+    <string name="artist_top_songs">Top Songs</string>
+    <string name="artist_liked_songs">Liked Songs</string>
+    <string name="artist_singles_eps">Singles &amp; EPs</string>
+    <string name="settings_application">Application</string>
+    <string name="settings_storage">Storage</string>
+    <string name="settings_music_sources">Music Sources</string>
+    <string name="settings_share_app">Share the App</string>
+    <string name="settings_report_issue">Report an Issue</string>
+    <string name="settings_view_github">View on GitHub</string>
+    <string name="settings_acknowledgements">Acknowledgements</string>
+    <plurals name="song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="navigation_tabs_search">Search</string>
+    <string name="actions_share">Share</string>
 </resources>
