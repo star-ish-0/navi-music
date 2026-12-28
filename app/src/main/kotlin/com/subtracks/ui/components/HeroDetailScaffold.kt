@@ -28,14 +28,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,6 +78,8 @@ import com.subtracks.R
 import com.subtracks.data.model.BulkDownloadAction
 import com.subtracks.data.model.CoverArtRef
 import com.subtracks.data.model.ListDownloadStatus
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.theme.ArtworkColors
 import com.subtracks.ui.theme.ArtworkTheme
 import com.subtracks.ui.theme.HeroGradient
@@ -166,7 +160,7 @@ fun HeroDetailScaffold(
                     state = listState,
                     contentPadding =
                         PaddingValues(
-                            bottom = 16.dp + with(density) { navBarBottom.toDp() },
+                            bottom = 16.dp + with(density) { navBarBottom.toDp() } + LocalBottomBarInset.current,
                         ),
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -205,7 +199,7 @@ fun HeroDetailScaffold(
                                 Modifier.drawBehind { drawCircle(Color.Black.copy(alpha = 0.35f * (1f - barFraction))) },
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                AppIcons.ArrowBack,
                                 contentDescription = stringResource(R.string.navigation_back),
                             )
                         }
@@ -336,7 +330,7 @@ fun HeroHeader(
                         .padding(top = topInset + 8.dp, end = 12.dp)
                         .background(Color.Black.copy(alpha = 0.35f), CircleShape),
             ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.more_options), tint = Color.White)
+                Icon(AppIcons.More, contentDescription = stringResource(R.string.more_options), tint = Color.White)
             }
         }
         Column(
@@ -372,7 +366,7 @@ fun HeroHeader(
                     enabled = hasSongs,
                     modifier = Modifier.size(52.dp).background(circle, CircleShape),
                 ) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.controls_shuffle_play))
+                    Icon(AppIcons.Shuffle, contentDescription = stringResource(R.string.controls_shuffle_play))
                 }
                 Button(
                     onClick = onPlay,
@@ -384,7 +378,7 @@ fun HeroHeader(
                         ),
                     modifier = Modifier.weight(1f).height(52.dp),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Icon(AppIcons.Play, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.controls_play), style = MaterialTheme.typography.titleMedium)
                 }
@@ -408,7 +402,7 @@ fun HeroHeader(
                 ) {
                     when (action) {
                         BulkDownloadAction.Delete -> {
-                            Icon(Icons.Rounded.DownloadDone, contentDescription = stringResource(R.string.delete_download))
+                            Icon(AppIcons.Downloaded, contentDescription = stringResource(R.string.delete_download))
                         }
 
                         BulkDownloadAction.Cancel -> {
@@ -418,14 +412,14 @@ fun HeroHeader(
                                 strokeWidth = 2.dp,
                             )
                             Icon(
-                                Icons.Rounded.Close,
+                                AppIcons.Close,
                                 contentDescription = stringResource(R.string.actions_download_cancel),
                                 modifier = Modifier.size(16.dp),
                             )
                         }
 
                         BulkDownloadAction.Download -> {
-                            Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.actions_download))
+                            Icon(AppIcons.Download, contentDescription = stringResource(R.string.actions_download))
                         }
                     }
                 }

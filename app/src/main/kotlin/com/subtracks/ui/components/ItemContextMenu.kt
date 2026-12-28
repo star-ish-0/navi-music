@@ -14,18 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -69,6 +57,7 @@ import com.subtracks.data.model.Album as AlbumModel
 import com.subtracks.data.model.Artist as ArtistModel
 import com.subtracks.data.model.Playlist as PlaylistModel
 import com.subtracks.data.model.Song as SongModel
+import com.subtracks.ui.icons.AppIcons
 
 sealed interface MenuTarget {
     val title: String
@@ -224,10 +213,10 @@ fun ItemContextMenu(
     fun queueItems() {
         if (queueRef == null) return
         actions.playNext?.let { next ->
-            MenuItem(Icons.Rounded.SkipNext, stringResource(R.string.play_next)) { dismiss { next(queueRef) } }
+            MenuItem(AppIcons.FastForward, stringResource(R.string.play_next)) { dismiss { next(queueRef) } }
         }
         actions.addToQueue?.let { add ->
-            MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) { dismiss { add(queueRef) } }
+            MenuItem(AppIcons.Queue, stringResource(R.string.add_to_queue)) { dismiss { add(queueRef) } }
         }
     }
 
@@ -257,7 +246,7 @@ fun ItemContextMenu(
                     target.song.albumId?.let { albumId ->
                         actions.viewAlbum?.let { view ->
                             MenuItem(
-                                Icons.Rounded.Album,
+                                AppIcons.Album,
                                 target.song.album?.takeIf { it.isNotBlank() } ?: stringResource(R.string.resources_filter_album),
                             ) {
                                 dismiss { view(albumId) }
@@ -266,7 +255,7 @@ fun ItemContextMenu(
                     }
                     ArtistItems(target.song.artistRefs, actions, onChooseArtists, ::dismiss, ::replaceWith)
                     onInfo?.let { info ->
-                        MenuItem(Icons.Rounded.Info, stringResource(R.string.info)) { dismiss { info(target) } }
+                        MenuItem(AppIcons.InfoCircle, stringResource(R.string.info)) { dismiss { info(target) } }
                     }
                 }
 
@@ -280,7 +269,7 @@ fun ItemContextMenu(
                     )
                     ArtistItems(target.album.artistRefs, actions, onChooseArtists, ::dismiss, ::replaceWith)
                     onInfo?.let { info ->
-                        MenuItem(Icons.Rounded.Info, stringResource(R.string.info)) { dismiss { info(target) } }
+                        MenuItem(AppIcons.InfoCircle, stringResource(R.string.info)) { dismiss { info(target) } }
                     }
                 }
 
@@ -292,7 +281,7 @@ fun ItemContextMenu(
                         onDismiss = { dismiss() },
                     )
                     onInfo?.let { info ->
-                        MenuItem(Icons.Rounded.Info, stringResource(R.string.info)) { dismiss { info(target) } }
+                        MenuItem(AppIcons.InfoCircle, stringResource(R.string.info)) { dismiss { info(target) } }
                     }
                 }
 
@@ -300,7 +289,7 @@ fun ItemContextMenu(
                     queueItems()
                     BulkDownloadItem(target, actions, ::dismiss)
                     onInfo?.let { info ->
-                        MenuItem(Icons.Rounded.Info, stringResource(R.string.info)) { dismiss { info(target) } }
+                        MenuItem(AppIcons.InfoCircle, stringResource(R.string.info)) { dismiss { info(target) } }
                     }
                 }
             }
@@ -359,7 +348,7 @@ private fun ArtistItems(
         1 -> {
             val artist = distinct.first()
             MenuItem(
-                Icons.Rounded.Person,
+                AppIcons.Person,
                 artist.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.resources_filter_artist),
             ) {
                 dismiss { view(artist.id) }
@@ -370,7 +359,7 @@ private fun ArtistItems(
             if (onChooseArtists == null) {
                 distinct.forEach { artist ->
                     MenuItem(
-                        Icons.Rounded.Person,
+                        AppIcons.Person,
                         artist.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.resources_filter_artist),
                     ) {
                         dismiss { view(artist.id) }
@@ -379,9 +368,9 @@ private fun ArtistItems(
             } else {
                 val fallback = stringResource(R.string.resources_filter_artist)
                 MenuItem(
-                    Icons.Rounded.Person,
+                    AppIcons.Person,
                     distinct.joinToString(" \u00B7 ") { it.name.ifBlank { fallback } },
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                    trailing = { Icon(AppIcons.ChevronRight, contentDescription = null) },
                 ) {
                     replaceWith { onChooseArtists(distinct) }
                 }
@@ -400,25 +389,25 @@ private fun DownloadItem(
     when (download?.status) {
         DownloadStatus.Completed -> {
             actions.deleteDownload?.let { delete ->
-                MenuItem(Icons.Rounded.Delete, stringResource(R.string.delete_download)) { dismiss { delete(song) } }
+                MenuItem(AppIcons.Trash, stringResource(R.string.delete_download)) { dismiss { delete(song) } }
             }
         }
 
         DownloadStatus.Queued, DownloadStatus.Running -> {
             actions.cancelDownload?.let { cancel ->
-                MenuItem(Icons.Rounded.Cancel, stringResource(R.string.actions_download_cancel)) { dismiss { cancel(song) } }
+                MenuItem(AppIcons.CloseCircle, stringResource(R.string.actions_download_cancel)) { dismiss { cancel(song) } }
             }
         }
 
         DownloadStatus.Failed -> {
             actions.download?.let { start ->
-                MenuItem(Icons.Rounded.Download, stringResource(R.string.retry_download)) { dismiss { start(song) } }
+                MenuItem(AppIcons.Download, stringResource(R.string.retry_download)) { dismiss { start(song) } }
             }
         }
 
         null -> {
             actions.download?.let { start ->
-                MenuItem(Icons.Rounded.Download, stringResource(R.string.actions_download)) { dismiss { start(song) } }
+                MenuItem(AppIcons.Download, stringResource(R.string.actions_download)) { dismiss { start(song) } }
             }
         }
     }
@@ -441,17 +430,17 @@ private fun BulkDownloadItem(
     for (action in (status ?: ListDownloadStatus()).actions()) {
         when (action) {
             BulkDownloadAction.Delete -> {
-                MenuItem(Icons.Rounded.Delete, stringResource(R.string.resources_song_list_delete_all_title)) {
+                MenuItem(AppIcons.Trash, stringResource(R.string.resources_song_list_delete_all_title)) {
                     dismiss { bulk(target, action) }
                 }
             }
 
             BulkDownloadAction.Cancel -> {
-                MenuItem(Icons.Rounded.Cancel, stringResource(R.string.cancel_downloads)) { dismiss { bulk(target, action) } }
+                MenuItem(AppIcons.CloseCircle, stringResource(R.string.cancel_downloads)) { dismiss { bulk(target, action) } }
             }
 
             BulkDownloadAction.Download -> {
-                MenuItem(Icons.Rounded.Download, stringResource(R.string.actions_download)) {
+                MenuItem(AppIcons.Download, stringResource(R.string.actions_download)) {
                     dismiss { bulk(target, action) }
                 }
             }
@@ -505,7 +494,7 @@ private fun MenuItem(
     )
 }
 
-private fun starIcon(starred: Long?): ImageVector = if (starred == null) Icons.Rounded.StarBorder else Icons.Rounded.Star
+private fun starIcon(starred: Long?): ImageVector = if (starred == null) AppIcons.StarBorder else AppIcons.Star
 
 @Composable
 private fun starLabel(starred: Long?): String =

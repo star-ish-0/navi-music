@@ -19,13 +19,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,6 +59,8 @@ import com.subtracks.ui.components.CoverArt
 import com.subtracks.ui.components.DeleteDownloadsDialog
 import com.subtracks.ui.components.DismissOnRequest
 import com.subtracks.ui.components.EmptyState
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.icons.AppIcons
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.koin.compose.viewmodel.koinViewModel
@@ -160,7 +155,7 @@ fun DownloadsScreen(
                 title = { Text(stringResource(R.string.downloads_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
+                        Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.navigation_back))
                     }
                 },
             )
@@ -186,7 +181,7 @@ fun DownloadsScreen(
         }
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current),
         ) {
             if (active.isNotEmpty() || tree.requests.isNotEmpty()) {
                 item(key = "header:active") {
@@ -385,7 +380,7 @@ private fun NodeRow(
                     modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(20.dp),
                 ) {
                     Icon(
-                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        if (expanded) AppIcons.ChevronUp else AppIcons.ChevronDown,
                         contentDescription = null,
                         modifier = Modifier.padding(2.dp),
                     )
@@ -394,7 +389,7 @@ private fun NodeRow(
         },
         trailingContent = {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.download_delete_all_of, name))
+                Icon(AppIcons.Trash, contentDescription = stringResource(R.string.download_delete_all_of, name))
             }
         },
         modifier =
@@ -449,7 +444,7 @@ private fun RequestRow(
         },
         trailingContent = {
             IconButton(onClick = onCancel) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.download_cancel_of, request.name))
+                Icon(AppIcons.Close, contentDescription = stringResource(R.string.download_cancel_of, request.name))
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -502,14 +497,14 @@ private fun UnfinishedRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (song.status == DownloadStatus.Failed) {
                     IconButton(onClick = onRetry) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.retry_download))
+                        Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.retry_download))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.download_delete_of, song.title))
+                        Icon(AppIcons.Trash, contentDescription = stringResource(R.string.download_delete_of, song.title))
                     }
                 } else {
                     IconButton(onClick = onCancel) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.download_cancel_of, song.title))
+                        Icon(AppIcons.Close, contentDescription = stringResource(R.string.download_cancel_of, song.title))
                     }
                 }
             }
@@ -540,7 +535,7 @@ private fun SongRow(
         },
         trailingContent = {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.download_delete_of, song.title))
+                Icon(AppIcons.Trash, contentDescription = stringResource(R.string.download_delete_of, song.title))
             }
         },
         modifier = Modifier.padding(start = NESTED_INDENT),

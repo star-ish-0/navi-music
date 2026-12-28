@@ -22,21 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOn
-import androidx.compose.material.icons.rounded.RepeatOneOn
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.ShuffleOn
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +77,7 @@ import com.subtracks.ui.components.ItemActions
 import com.subtracks.ui.components.MenuTarget
 import com.subtracks.ui.components.artistSubtitle
 import com.subtracks.ui.components.prefetchArtworkRatio
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.theme.ArtworkColors
 import com.subtracks.ui.theme.ArtworkSeedCache
 import com.subtracks.ui.theme.ArtworkTheme
@@ -581,7 +567,7 @@ fun NowPlayingScreen(
                             }
                             IconButton(onClick = { onToggleStar?.invoke() }, enabled = onToggleStar != null) {
                                 Icon(
-                                    imageVector = if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    imageVector = if (starred) AppIcons.Star else AppIcons.StarBorder,
                                     contentDescription = stringResource(if (starred) R.string.actions_unstar else R.string.actions_star),
                                     tint =
                                         if (starred) {
@@ -594,7 +580,7 @@ fun NowPlayingScreen(
                             }
                             IconButton(onClick = onMore) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    imageVector = AppIcons.More,
                                     contentDescription = stringResource(R.string.controls_more),
                                     modifier = Modifier.size(30.dp),
                                 )
@@ -633,7 +619,7 @@ fun NowPlayingScreen(
                         ) {
                             IconButton(onClick = onPrevious, modifier = Modifier.size(72.dp)) {
                                 Icon(
-                                    imageVector = Icons.Rounded.FastRewind,
+                                    imageVector = AppIcons.FastRewind,
                                     contentDescription = stringResource(R.string.controls_previous),
                                     modifier = Modifier.size(52.dp),
                                 )
@@ -646,7 +632,7 @@ fun NowPlayingScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        imageVector = if (state.isPlaying) AppIcons.Pause else AppIcons.Play,
                                         contentDescription =
                                             stringResource(
                                                 if (state.isPlaying) R.string.controls_pause else R.string.controls_play,
@@ -657,7 +643,7 @@ fun NowPlayingScreen(
                             }
                             IconButton(onClick = onNext, modifier = Modifier.size(72.dp)) {
                                 Icon(
-                                    imageVector = Icons.Rounded.FastForward,
+                                    imageVector = AppIcons.FastForward,
                                     contentDescription = stringResource(R.string.controls_next),
                                     modifier = Modifier.size(52.dp),
                                 )
@@ -672,7 +658,7 @@ fun NowPlayingScreen(
                             if (lyricsContent != null) {
                                 IconButton(onClick = { showingLyrics = !showingLyrics }) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Lyrics,
+                                        imageVector = AppIcons.Lyrics,
                                         contentDescription = stringResource(R.string.controls_lyrics),
                                         tint =
                                             if (showingLyrics) {
@@ -685,17 +671,19 @@ fun NowPlayingScreen(
                             }
                             IconButton(onClick = onShuffle) {
                                 Icon(
-                                    imageVector = if (state.shuffle) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
+                                    imageVector = AppIcons.Shuffle,
                                     contentDescription = stringResource(R.string.controls_shuffle),
+                                    tint = if (state.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                 )
                             }
                             IconButton(onClick = onRepeat) {
                                 Icon(
-                                    imageVector =
-                                        when (state.repeat) {
-                                            RepeatMode.Off -> Icons.Rounded.Repeat
-                                            RepeatMode.All -> Icons.Rounded.RepeatOn
-                                            RepeatMode.One -> Icons.Rounded.RepeatOneOn
+                                    imageVector = if (state.repeat == RepeatMode.One) AppIcons.RepeatOne else AppIcons.Repeat,
+                                    tint =
+                                        if (state.repeat == RepeatMode.Off) {
+                                            LocalContentColor.current
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
                                         },
                                     contentDescription =
                                         stringResource(
@@ -709,7 +697,7 @@ fun NowPlayingScreen(
                             }
                             IconButton(onClick = onQueue) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    imageVector = AppIcons.Queue,
                                     contentDescription = stringResource(R.string.controls_queue),
                                 )
                             }

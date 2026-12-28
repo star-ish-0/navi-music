@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeDown
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -37,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.subtracks.ui.icons.AppIcons
 
 /** Thumbless rounded bar, used for both the song position and the volume. */
 @Composable
@@ -106,7 +104,7 @@ internal fun VolumeBar(modifier: Modifier = Modifier) {
         onDispose { context.contentResolver.unregisterContentObserver(observer) }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.AutoMirrored.Rounded.VolumeDown, contentDescription = null, modifier = Modifier.size(20.dp))
+        Icon(AppIcons.VolumeDown, contentDescription = null, modifier = Modifier.size(20.dp))
         ThinSlider(
             value = volume,
             onValueChange = {
@@ -115,6 +113,6 @@ internal fun VolumeBar(modifier: Modifier = Modifier) {
             },
             modifier = Modifier.weight(1f),
         )
-        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(20.dp))
+        Icon(AppIcons.VolumeUp, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }

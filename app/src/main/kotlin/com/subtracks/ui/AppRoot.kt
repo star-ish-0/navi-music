@@ -6,12 +6,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -27,9 +24,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -39,16 +41,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -68,8 +71,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.subtracks.R
+import com.subtracks.data.model.Album
+import com.subtracks.data.model.Artist
 import com.subtracks.data.model.ArtistRef
+import com.subtracks.data.model.Playlist
 import com.subtracks.data.model.Song
 import com.subtracks.data.repo.DownloadRepository
 import com.subtracks.data.repo.LibraryRepository
@@ -86,14 +93,26 @@ import com.subtracks.ui.components.PlaylistInfoDialog
 import com.subtracks.ui.components.SongInfoDialog
 import com.subtracks.ui.components.statusBarScrim
 import com.subtracks.ui.downloads.DownloadsRoute
+import com.subtracks.ui.glass.LiquidTabBar
+import com.subtracks.ui.glass.LocalBottomBarInset
+import com.subtracks.ui.glass.TabItem
+import com.subtracks.ui.glass.rememberPageBackdrop
 import com.subtracks.ui.home.HomeListRequest
 import com.subtracks.ui.home.HomeListRoute
+import com.subtracks.ui.home.HomeNavigation
+import com.subtracks.ui.home.HomeRoute
 import com.subtracks.ui.home.HomeSection
-import com.subtracks.ui.home.OfflineListKind
+import com.subtracks.ui.icons.AppIcons
 import com.subtracks.ui.library.AlbumDetailRoute
 import com.subtracks.ui.library.ArtistDetailRoute
-import com.subtracks.ui.library.LibraryRoute
+import com.subtracks.ui.library.FavoritesRoute
+import com.subtracks.ui.library.LibraryHubRoute
+import com.subtracks.ui.library.LibraryListRoute
+import com.subtracks.ui.library.LibraryNavigation
+import com.subtracks.ui.library.LibraryTab
+import com.subtracks.ui.library.LibraryViewModel
 import com.subtracks.ui.library.PlaylistDetailRoute
+import com.subtracks.ui.library.SongsRoute
 import com.subtracks.ui.playback.MiniPlayer
 import com.subtracks.ui.playback.NowPlayingRoute
 import com.subtracks.ui.playback.QueueRoute
@@ -130,7 +149,13 @@ private const val MINI_PLAYER_ANIM_MS = 200
 private const val SCRIM_FADE_START = 0.85f
 
 private object Routes {
+    const val HOME = "home"
     const val LIBRARY = "library"
+    const val LIBRARY_PLAYLISTS = "library/playlists"
+    const val LIBRARY_ALBUMS = "library/albums"
+    const val LIBRARY_ARTISTS = "library/artists"
+    const val LIBRARY_SONGS = "library/songs"
+    const val LIBRARY_FAVORITES = "library/favorites"
     const val SETTINGS = "settings"
     const val DOWNLOADS = "downloads"
     const val SEARCH = "search"
@@ -143,7 +168,6 @@ private object Routes {
     const val HOME_SECTION = "home/more/{section}"
     const val HOME_GENRE = "home/genre/{genre}"
     const val HOME_DECADE = "home/decade/{decade}"
-    const val HOME_DOWNLOADED = "home/downloaded/{kind}"
 
     fun album(
         id: String,
@@ -164,9 +188,14 @@ private object Routes {
     fun homeGenre(genre: String) = "home/genre/${Uri.encode(genre)}"
 
     fun homeDecade(decade: Long) = "home/decade/$decade"
-
-    fun homeDownloaded(kind: OfflineListKind) = "home/downloaded/${kind.name}"
 }
+
+/** The tab roots, in the order of the tab bar. */
+private val TAB_ROUTES = listOf(Routes.HOME, Routes.LIBRARY, Routes.SEARCH)
+
+/** Pages that cover the mini player and the tab bar. */
+private val FULL_SCREEN_ROUTES =
+    setOf(Routes.SETTINGS, Routes.ADD_SERVER, Routes.EDIT_SERVER, Routes.LICENSES)
 
 private val DETAIL_ROUTES =
     setOf(Routes.ALBUM_DETAIL, Routes.ARTIST_DETAIL, Routes.PLAYLIST_DETAIL)
@@ -229,10 +258,11 @@ private fun MainNavigation() {
             .value
             ?.destination
             ?.route
-    val tabBarVisible = currentRoute == Routes.LIBRARY
     val playbackController = koinInject<PlaybackController>()
     val nowPlayingLauncher = koinInject<NowPlayingLauncher>()
     val libraryRepository = koinInject<LibraryRepository>()
+    val libraryViewModel: LibraryViewModel = koinViewModel()
+    val syncing by libraryViewModel.syncing.collectAsStateWithLifecycle()
     val downloadRepository = koinInject<DownloadRepository>()
     val playback by playbackController.state.collectAsStateWithLifecycle()
     val downloads by downloadRepository.states().collectAsStateWithLifecycle()
@@ -261,7 +291,7 @@ private fun MainNavigation() {
                 nowPlayingProgress = 0f
             },
             closeQueue = { showingQueue = false },
-            popDetail = { navController.popBackStack(Routes.LIBRARY, inclusive = false) },
+            popDetail = { navController.popBackStack(Routes.HOME, inclusive = false) },
         )
         if (id != null) previousSourceId = id
     }
@@ -331,20 +361,68 @@ private fun MainNavigation() {
             artistChooser = null
             showingQueue = false
             if (navController.currentDestination?.route in DETAIL_ROUTES) {
-                navController.popBackStack(Routes.LIBRARY, inclusive = false)
+                navController.popBackStack(Routes.HOME, inclusive = false)
             }
             settleNowPlaying(true)
         }
     }
     val density = LocalDensity.current
-    val navBarInset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val keyboardUp = WindowInsets.imeAnimationTarget.getBottom(density) > 0
-    val showMiniPlayer = playerVisible && !keyboardUp
-    val bottomInset by animateDpAsState(
-        targetValue = navBarInset,
-        animationSpec = tween(MINI_PLAYER_ANIM_MS),
-        label = "libraryBottomInset",
-    )
+    val barsVisible = currentRoute !in FULL_SCREEN_ROUTES && !keyboardUp
+    var overlayPx by remember { mutableIntStateOf(0) }
+    val barInset = if (barsVisible) with(density) { overlayPx.toDp() } else 0.dp
+    val appBackdrop = rememberPageBackdrop()
+    val homeListState = rememberLazyListState()
+    val libraryListState = rememberLazyListState()
+
+    @Suppress("RestrictedApi")
+    val backStack by navController.currentBackStack.collectAsStateWithLifecycle()
+    val selectedTab =
+        backStack
+            .lastOrNull { it.destination.route in TAB_ROUTES }
+            ?.let { TAB_ROUTES.indexOf(it.destination.route) }
+            ?: 0
+
+    fun selectTab(index: Int) {
+        val route = TAB_ROUTES[index]
+        if (index != selectedTab) {
+            navController.navigate(route) {
+                popUpTo(Routes.HOME) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else if (currentRoute != route) {
+            navController.popBackStack(route, inclusive = false)
+        } else {
+            scope.launch {
+                when (route) {
+                    Routes.HOME -> homeListState.animateScrollToItem(0)
+                    Routes.LIBRARY -> libraryListState.animateScrollToItem(0)
+                }
+            }
+        }
+    }
+
+    val openAlbum: (Album) -> Unit = { album ->
+        navigateDetail(Routes.ALBUM_DETAIL, "albumId", album.id, Routes.album(album.id, album.coverArt))
+    }
+    val openArtist: (Artist) -> Unit = { artist ->
+        navigateDetail(
+            Routes.ARTIST_DETAIL,
+            "artistId",
+            artist.id,
+            Routes.artist(artist.id, artist.coverArt ?: artist.coverArts.firstOrNull()),
+        )
+    }
+    val openPlaylist: (Playlist) -> Unit = { playlist ->
+        navigateDetail(Routes.PLAYLIST_DETAIL, "playlistId", playlist.id, Routes.playlist(playlist.id))
+    }
+    val viewAlbum: (String) -> Unit = { albumId ->
+        navigateDetail(Routes.ALBUM_DETAIL, "albumId", albumId, Routes.album(albumId))
+    }
+    val viewArtist: (String) -> Unit = { artistId ->
+        navigateDetail(Routes.ARTIST_DETAIL, "artistId", artistId, Routes.artist(artistId))
+    }
 
     val artwork =
         rememberArtworkColors(
@@ -363,54 +441,26 @@ private fun MainNavigation() {
             insets.isAppearanceLightNavigationBars = !darkContent
         }
     }
-    val miniPlayer: @Composable () -> Unit = {
-        AnimatedVisibility(
-            visible = showMiniPlayer,
-            enter = expandVertically(tween(MINI_PLAYER_ANIM_MS), expandFrom = Alignment.Bottom),
-            exit = shrinkVertically(tween(MINI_PLAYER_ANIM_MS), shrinkTowards = Alignment.Bottom),
-        ) {
-            val positionMs by playbackController.positionMs.collectAsStateWithLifecycle()
-            val miniArt = playbackController.coverArt(playback.item, thumbnail = true)
-            MiniPlayer(
-                state = playback,
-                positionMs = positionMs,
-                coverArt = miniArt,
-                artwork = artwork.takeIf { onDetail },
-                onExpand = { settleNowPlaying(true) },
-                onPlayPause = playbackController::togglePlayPause,
-                onNext = playbackController::next,
-                onExpandDrag = { dragUpPx ->
-                    nowPlayingOpen = true
-                    settleJob?.cancel()
-                    if (miniPlayerTopPx > 0f) {
-                        nowPlayingProgress = (dragUpPx / miniPlayerTopPx).coerceIn(0f, 1f)
-                    }
-                },
-                onExpandRelease = { velocity -> settleNowPlaying(nowPlayingProgress > 0.05f || velocity < -FLING_VELOCITY) },
-                modifier = Modifier.onGloballyPositioned { miniPlayerTopPx = it.positionInRoot().y },
-            )
-        }
-    }
-    val latestMiniPlayer by rememberUpdatedState(miniPlayer)
-    val miniStripColor =
-        artwork?.darkPrimary?.takeIf { onDetail } ?: MaterialTheme.colorScheme.background
-
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Box(Modifier.fillMaxSize().background(miniStripColor)) {
-            Column(Modifier.fillMaxSize().imePadding()) {
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+        LocalBottomBarInset provides barInset,
+    ) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            // The floating bars sample this layer, so they must stay outside of it.
+            Column(Modifier.fillMaxSize().layerBackdrop(appBackdrop).imePadding()) {
                 NavHost(
                     navController = navController,
                     modifier =
                         Modifier
                             .weight(1f)
                             .then(
-                                if (playerVisible) {
+                                if (barsVisible) {
                                     Modifier.consumeWindowInsets(WindowInsets.navigationBars)
                                 } else {
                                     Modifier
                                 },
                             ),
-                    startDestination = Routes.LIBRARY,
+                    startDestination = Routes.HOME,
                     enterTransition = {
                         slideInHorizontally(initialOffsetX = { it / 4 }, animationSpec = tween(NAVIGATION_DURATION_MS)) +
                             fadeIn(tween(NAVIGATION_DURATION_MS))
@@ -428,42 +478,107 @@ private fun MainNavigation() {
                             fadeOut(tween(NAVIGATION_DURATION_MS))
                     },
                 ) {
-                    composable(Routes.LIBRARY) {
-                        LibraryRoute(
-                            onAlbumClick = { album ->
-                                navigateDetail(Routes.ALBUM_DETAIL, "albumId", album.id, Routes.album(album.id, album.coverArt))
-                            },
-                            onArtistClick = { artist ->
-                                navigateDetail(
-                                    Routes.ARTIST_DETAIL,
-                                    "artistId",
-                                    artist.id,
-                                    Routes.artist(
-                                        artist.id,
-                                        artist.coverArt ?: artist.coverArts.firstOrNull(),
-                                    ),
-                                )
-                            },
-                            onPlaylistClick = { playlist ->
-                                navigateDetail(Routes.PLAYLIST_DETAIL, "playlistId", playlist.id, Routes.playlist(playlist.id))
-                            },
-                            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                            onOpenSearch = { navController.navigate(Routes.SEARCH) },
-                            onViewAlbum = { albumId -> navigateDetail(Routes.ALBUM_DETAIL, "albumId", albumId, Routes.album(albumId)) },
-                            onViewArtist = { artistId ->
-                                navigateDetail(Routes.ARTIST_DETAIL, "artistId", artistId, Routes.artist(artistId))
-                            },
-                            onHomeMore = { section -> navController.navigate(Routes.homeSection(section)) },
-                            onHomeDownloaded = { kind -> navController.navigate(Routes.homeDownloaded(kind)) },
-                            onGenreClick = { genre -> navController.navigate(Routes.homeGenre(genre)) },
-                            onDecadeClick = { decade -> navController.navigate(Routes.homeDecade(decade)) },
+                    composable(Routes.HOME) {
+                        HomeRoute(
+                            navigation =
+                                HomeNavigation(
+                                    album = openAlbum,
+                                    playlist = openPlaylist,
+                                    allPlaylists = { navController.navigate(Routes.LIBRARY_PLAYLISTS) },
+                                    favorites = { navController.navigate(Routes.LIBRARY_FAVORITES) },
+                                    section = { navController.navigate(Routes.homeSection(it)) },
+                                    genre = { navController.navigate(Routes.homeGenre(it)) },
+                                    settings = { navController.navigate(Routes.SETTINGS) },
+                                ),
+                            listState = homeListState,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
                             contextMenuHost = contextMenuHost,
                             setStar = libraryRepository::star,
-                            bottomInset = bottomInset,
-                            miniPlayer = { latestMiniPlayer() },
                         )
                     }
-                    composable(Routes.SETTINGS) {
+                    composable(Routes.LIBRARY) {
+                        LibraryHubRoute(
+                            navigation =
+                                LibraryNavigation(
+                                    playlists = { navController.navigate(Routes.LIBRARY_PLAYLISTS) },
+                                    albums = { navController.navigate(Routes.LIBRARY_ALBUMS) },
+                                    artists = { navController.navigate(Routes.LIBRARY_ARTISTS) },
+                                    songs = { navController.navigate(Routes.LIBRARY_SONGS) },
+                                    favorites = { navController.navigate(Routes.LIBRARY_FAVORITES) },
+                                    downloads = { navController.navigate(Routes.DOWNLOADS) },
+                                    album = openAlbum,
+                                ),
+                            listState = libraryListState,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(Routes.LIBRARY_PLAYLISTS) {
+                        LibraryListRoute(
+                            tab = LibraryTab.Playlists,
+                            onBack = { navController.popBackStack() },
+                            onAlbumClick = openAlbum,
+                            onArtistClick = openArtist,
+                            onPlaylistClick = openPlaylist,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(Routes.LIBRARY_ALBUMS) {
+                        LibraryListRoute(
+                            tab = LibraryTab.Albums,
+                            onBack = { navController.popBackStack() },
+                            onAlbumClick = openAlbum,
+                            onArtistClick = openArtist,
+                            onPlaylistClick = openPlaylist,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(Routes.LIBRARY_ARTISTS) {
+                        LibraryListRoute(
+                            tab = LibraryTab.Artists,
+                            onBack = { navController.popBackStack() },
+                            onAlbumClick = openAlbum,
+                            onArtistClick = openArtist,
+                            onPlaylistClick = openPlaylist,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(Routes.LIBRARY_SONGS) {
+                        SongsRoute(
+                            onBack = { navController.popBackStack() },
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(Routes.LIBRARY_FAVORITES) {
+                        FavoritesRoute(
+                            onBack = { navController.popBackStack() },
+                            onAlbumClick = openAlbum,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
+                            contextMenuHost = contextMenuHost,
+                            setStar = libraryRepository::star,
+                        )
+                    }
+                    composable(
+                        route = Routes.SETTINGS,
+                        enterTransition = { slideInVertically(tween(NAVIGATION_DURATION_MS)) { it / 2 } + fadeIn() },
+                        popExitTransition = { slideOutVertically(tween(NAVIGATION_DURATION_MS)) { it / 2 } + fadeOut() },
+                    ) {
                         SettingsRoute(
                             onAddServer = { navController.navigate(Routes.ADD_SERVER) },
                             onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
@@ -481,28 +596,11 @@ private fun MainNavigation() {
                     }
                     composable(Routes.SEARCH) {
                         SearchRoute(
-                            onBack = { navController.popBackStack() },
-                            onAlbumClick = { album ->
-                                navigateDetail(Routes.ALBUM_DETAIL, "albumId", album.id, Routes.album(album.id, album.coverArt))
-                            },
-                            onArtistClick = { artist ->
-                                navigateDetail(
-                                    Routes.ARTIST_DETAIL,
-                                    "artistId",
-                                    artist.id,
-                                    Routes.artist(
-                                        artist.id,
-                                        artist.coverArt ?: artist.coverArts.firstOrNull(),
-                                    ),
-                                )
-                            },
-                            onPlaylistClick = { playlist ->
-                                navigateDetail(Routes.PLAYLIST_DETAIL, "playlistId", playlist.id, Routes.playlist(playlist.id))
-                            },
-                            onViewAlbum = { albumId -> navigateDetail(Routes.ALBUM_DETAIL, "albumId", albumId, Routes.album(albumId)) },
-                            onViewArtist = { artistId ->
-                                navigateDetail(Routes.ARTIST_DETAIL, "artistId", artistId, Routes.artist(artistId))
-                            },
+                            onAlbumClick = openAlbum,
+                            onArtistClick = openArtist,
+                            onPlaylistClick = openPlaylist,
+                            onViewAlbum = viewAlbum,
+                            onViewArtist = viewArtist,
                             contextMenuHost = contextMenuHost,
                             setStar = libraryRepository::star,
                         )
@@ -674,43 +772,6 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
-                        route = Routes.HOME_DOWNLOADED,
-                        arguments = listOf(navArgument("kind") { type = NavType.StringType }),
-                    ) { entry ->
-                        val kind =
-                            OfflineListKind.entries.firstOrNull { it.name == entry.arguments?.getString("kind") }
-                                ?: return@composable
-                        HomeListRoute(
-                            request = HomeListRequest(title = stringResource(kind.title), downloaded = kind),
-                            onBack = { navController.popBackStack() },
-                            onAlbumClick = { album ->
-                                navigateDetail(Routes.ALBUM_DETAIL, "albumId", album.id, Routes.album(album.id, album.coverArt))
-                            },
-                            onArtistClick = { artist ->
-                                navigateDetail(
-                                    Routes.ARTIST_DETAIL,
-                                    "artistId",
-                                    artist.id,
-                                    Routes.artist(
-                                        artist.id,
-                                        artist.coverArt ?: artist.coverArts.firstOrNull(),
-                                    ),
-                                )
-                            },
-                            onPlaylistClick = { playlist ->
-                                navigateDetail(Routes.PLAYLIST_DETAIL, "playlistId", playlist.id, Routes.playlist(playlist.id))
-                            },
-                            onViewAlbum = { albumId -> navigateDetail(Routes.ALBUM_DETAIL, "albumId", albumId, Routes.album(albumId)) },
-                            onViewArtist = { artistId ->
-                                navigateDetail(Routes.ARTIST_DETAIL, "artistId", artistId, Routes.artist(artistId))
-                            },
-                            onGenreClick = { genre -> navController.navigate(Routes.homeGenre(genre)) },
-                            onDecadeClick = { decade -> navController.navigate(Routes.homeDecade(decade)) },
-                            contextMenuHost = contextMenuHost,
-                            setStar = libraryRepository::star,
-                        )
-                    }
                     composable(Routes.ADD_SERVER) {
                         AddSourceRoute(
                             onSaved = { navController.popBackStack() },
@@ -730,8 +791,56 @@ private fun MainNavigation() {
                         )
                     }
                 }
+            }
 
-                if (!tabBarVisible) miniPlayer()
+            AnimatedVisibility(
+                visible = barsVisible,
+                enter = slideInVertically(tween(MINI_PLAYER_ANIM_MS)) { it } + fadeIn(tween(MINI_PLAYER_ANIM_MS)),
+                exit = slideOutVertically(tween(MINI_PLAYER_ANIM_MS)) { it } + fadeOut(tween(MINI_PLAYER_ANIM_MS)),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { overlayPx = it.height }
+                        .navigationBarsPadding()
+                        .padding(bottom = 8.dp),
+                ) {
+                    if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 32.dp))
+                    if (playerVisible) {
+                        MiniPlayer(
+                            state = playback,
+                            coverArt = playbackController.coverArt(playback.item, thumbnail = true),
+                            backdrop = appBackdrop,
+                            onExpand = { settleNowPlaying(true) },
+                            onPlayPause = playbackController::togglePlayPause,
+                            onNext = playbackController::next,
+                            onExpandDrag = { dragUpPx ->
+                                nowPlayingOpen = true
+                                settleJob?.cancel()
+                                if (miniPlayerTopPx > 0f) {
+                                    nowPlayingProgress = (dragUpPx / miniPlayerTopPx).coerceIn(0f, 1f)
+                                }
+                            },
+                            onExpandRelease = { velocity ->
+                                settleNowPlaying(nowPlayingProgress > 0.05f || velocity < -FLING_VELOCITY)
+                            },
+                            modifier = Modifier.onGloballyPositioned { miniPlayerTopPx = it.positionInRoot().y },
+                        )
+                    }
+                    LiquidTabBar(
+                        tabs =
+                            listOf(
+                                TabItem(AppIcons.HomeTab, stringResource(R.string.navigation_tabs_home)),
+                                TabItem(AppIcons.LibraryMusic, stringResource(R.string.navigation_tabs_library)),
+                                TabItem(AppIcons.Search, stringResource(R.string.navigation_tabs_search)),
+                            ),
+                        selectedIndex = selectedTab,
+                        onSelect = ::selectTab,
+                        backdrop = appBackdrop,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             if (nowPlayingOpen) {

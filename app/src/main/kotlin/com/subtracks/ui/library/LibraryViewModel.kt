@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.subtracks.data.model.Album
+import com.subtracks.data.model.AlbumSongItem
 import com.subtracks.data.model.Artist
 import com.subtracks.data.model.BulkDownloadAction
 import com.subtracks.data.model.CoverArtRef
 import com.subtracks.data.model.DownloadList
 import com.subtracks.data.model.ListDownloadStatus
 import com.subtracks.data.model.Playlist
+import com.subtracks.data.model.Song
 import com.subtracks.data.prefs.AlbumSort
 import com.subtracks.data.prefs.ArtistSort
 import com.subtracks.data.prefs.LibraryListTab
@@ -25,6 +27,8 @@ import com.subtracks.data.sync.SyncStatus
 import com.subtracks.playback.PlaybackController
 import com.subtracks.ui.components.ArtistArt
 import com.subtracks.ui.components.artistArt
+import com.subtracks.ui.home.playSongInContext
+import com.subtracks.ui.home.playStarredList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private const val RECENTLY_ADDED_LIMIT = 24
+private const val FAVORITE_ALBUMS_LIMIT = 30
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
@@ -182,16 +189,6 @@ class LibraryViewModel(
 
     fun listQuery(tab: LibraryListTab): StateFlow<ListQuery> = listQueries.getValue(tab)
 
-    val selectedTab: StateFlow<LibraryTab?> =
-        userPreferences
-            .libraryTab()
-            .map(::libraryTabFor)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    fun selectTab(tab: LibraryTab) {
-        viewModelScope.launch { userPreferences.setLibraryTab(tab.name) }
-    }
-
     fun setListQuery(
         tab: LibraryListTab,
         query: ListQuery,
@@ -217,6 +214,31 @@ class LibraryViewModel(
         artist: Artist,
         forIcon: Boolean = true,
     ): ArtistArt = sourceRepository.artistArt(artist, forIcon)
+
+    val recentlyAdded: Flow<List<Album>> =
+        activeSourceId.flatMapLatest { libraryRepository.recentlyAddedAlbums(it, RECENTLY_ADDED_LIMIT) }
+
+    val favoriteAlbums: Flow<List<Album>> =
+        activeSourceId.flatMapLatest { libraryRepository.favoriteAlbums(it, FAVORITE_ALBUMS_LIMIT) }
+
+    val allSongs: Flow<PagingData<AlbumSongItem>> =
+        activeSourceId
+            .flatMapLatest { sourceId ->
+                sourceRepository.offline.flatMapLatest { offline ->
+                    if (offline) libraryRepository.downloadedSongsPage(sourceId) else libraryRepository.allSongs(sourceId)
+                }
+            }.cachedIn(viewModelScope)
+
+    val favoriteSongs: Flow<PagingData<AlbumSongItem>> =
+        activeSourceId.flatMapLatest { libraryRepository.starredSongs(it) }.cachedIn(viewModelScope)
+
+    fun playSong(song: Song) = viewModelScope.playSongInContext(libraryRepository, playbackController, song)
+
+    fun playFavorite(song: Song) = viewModelScope.playStarredList(libraryRepository, playbackController, song)
+
+    fun shuffleFavorites() {
+        viewModelScope.launch { playbackController.shuffleStarred(activeSourceId.first()) }
+    }
 
     fun sync() {
         if (syncManager.status.value !is SyncStatus.Running) syncManager.requestSync()

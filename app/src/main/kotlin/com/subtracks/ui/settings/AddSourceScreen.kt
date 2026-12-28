@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.subtracks.R
 import com.subtracks.ui.components.DismissOnRequest
 import com.subtracks.ui.components.rememberLocalNetworkRequest
+import com.subtracks.ui.icons.AppIcons
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.koin.compose.viewmodel.koinViewModel
@@ -142,7 +140,7 @@ fun AddSourceScreen(
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                AppIcons.ArrowBack,
                                 contentDescription = stringResource(R.string.navigation_back),
                             )
                         }
@@ -155,7 +153,7 @@ fun AddSourceScreen(
                             enabled = state.canDelete && !state.busy,
                             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
-                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.settings_servers_actions_delete))
+                            Icon(AppIcons.Trash, contentDescription = stringResource(R.string.settings_servers_actions_delete))
                         }
                     }
                 },

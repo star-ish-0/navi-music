@@ -441,6 +441,78 @@ interface LibraryDao {
     ): Flow<List<Artist>>
 
     @Query(
+        "SELECT * FROM albums WHERE sourceId = :sourceId AND starred IS NOT NULL " +
+            "ORDER BY starred DESC, sortName COLLATE NOCASE, id LIMIT :limit",
+    )
+    fun favoriteAlbums(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Album>>
+
+    @Query(
+        "SELECT * FROM albums WHERE sourceId = :sourceId AND artistId IN (" +
+            "SELECT artistId FROM albums WHERE sourceId = :sourceId AND artistId IS NOT NULL " +
+            "AND (playCount > 0 OR starred IS NOT NULL)) " +
+            "ORDER BY created DESC, sortName COLLATE NOCASE, id LIMIT :limit",
+    )
+    fun addedFromYourArtists(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Album>>
+
+    @Query(
+        "SELECT genre FROM albums WHERE sourceId = :sourceId AND genre IS NOT NULL AND genre != '' " +
+            "GROUP BY genre ORDER BY COUNT(*) DESC, genre COLLATE NOCASE LIMIT :limit",
+    )
+    fun largestAlbumGenres(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<String>>
+
+    @Query(
+        "SELECT * FROM albums WHERE sourceId = :sourceId AND genre = :genre " +
+            "ORDER BY created DESC, sortName COLLATE NOCASE, id LIMIT :limit",
+    )
+    fun albumsOfGenre(
+        sourceId: Long,
+        genre: String,
+        limit: Int,
+    ): Flow<List<Album>>
+
+    @Query(
+        "SELECT * FROM playlists WHERE sourceId = :sourceId " +
+            "ORDER BY changed DESC, name COLLATE NOCASE, id LIMIT :limit",
+    )
+    fun latestPlaylists(
+        sourceId: Long,
+        limit: Int,
+    ): Flow<List<Playlist>>
+
+    @Query(
+        "SELECT songs.*, albums.coverArt AS coverArt FROM songs " +
+            "LEFT JOIN albums ON albums.sourceId = songs.sourceId AND albums.id = songs.albumId " +
+            "WHERE songs.sourceId = :sourceId AND songs.artistId = :artistId " +
+            "ORDER BY songs.playCount DESC, albums.year DESC, songs.disc, songs.track, songs.id LIMIT :limit",
+    )
+    fun artistTopSongs(
+        sourceId: Long,
+        artistId: String,
+        limit: Int,
+    ): Flow<List<AlbumSongItem>>
+
+    @Query(
+        "SELECT songs.*, albums.coverArt AS coverArt FROM songs " +
+            "LEFT JOIN albums ON albums.sourceId = songs.sourceId AND albums.id = songs.albumId " +
+            "WHERE songs.sourceId = :sourceId AND songs.artistId = :artistId AND songs.starred IS NOT NULL " +
+            "ORDER BY songs.starred DESC, songs.sortName COLLATE NOCASE, songs.id LIMIT :limit",
+    )
+    fun artistLikedSongs(
+        sourceId: Long,
+        artistId: String,
+        limit: Int,
+    ): Flow<List<AlbumSongItem>>
+
+    @Query(
         "SELECT * FROM albums WHERE sourceId = :sourceId " +
             "ORDER BY created DESC, sortName COLLATE NOCASE, id LIMIT :limit",
     )
@@ -704,6 +776,14 @@ interface LibraryDao {
             "ORDER BY songs.starred DESC, songs.sortName COLLATE NOCASE, songs.id",
     )
     fun starredSongs(sourceId: Long): PagingSource<Int, AlbumSongItem>
+
+    @Query(
+        "SELECT songs.*, albums.coverArt AS coverArt FROM songs " +
+            "LEFT JOIN albums ON albums.sourceId = songs.sourceId AND albums.id = songs.albumId " +
+            "WHERE songs.sourceId = :sourceId " +
+            "ORDER BY songs.sortName COLLATE NOCASE, songs.id",
+    )
+    fun allSongs(sourceId: Long): PagingSource<Int, AlbumSongItem>
 
     @Query(
         "SELECT songs.id FROM songs WHERE sourceId = :sourceId AND starred IS NOT NULL " +
