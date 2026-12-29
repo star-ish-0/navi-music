@@ -47,7 +47,7 @@
     <string name="settings_servers_fields_username">Usuário</string>
     <string name="navigation_tabs_home">Início</string>
     <string name="resources_album_name">Álbuns</string>
-    <string name="resources_artist_name">Artists</string>
+    <string name="resources_artist_name">Artistas</string>
     <string name="resources_playlist_name">Playlists</string>
     <string name="controls_lyrics">Letra</string>
     <string name="lyrics_empty">Nenhuma letra encontrada para esta música</string>
@@ -80,4 +80,23 @@
     </plurals>
     <string name="navigation_tabs_search">Busca</string>
     <string name="actions_share">Compartilhar</string>
+    <string name="search_field_placeholder">Músicas, álbuns, artistas, playlists</string>
+    <string name="search_clear_field">Limpar busca</string>
+    <string name="search_all">Tudo</string>
+    <string name="search_top_result">Melhor resultado</string>
+    <string name="search_see_all">Ver tudo</string>
+    <string name="search_recent">Recentes</string>
+    <string name="search_recent_clear">Limpar</string>
+    <string name="search_recent_clear_title">Limpar o histórico de busca?</string>
+    <string name="search_recent_clear_message">Isso remove todas as suas buscas recentes.</string>
+    <string name="search_empty_title">Busque na sua biblioteca</string>
+    <string name="search_empty_message">Encontre músicas, álbuns, artistas e playlists da sua biblioteca.</string>
+    <string name="search_try_again">Tente outra categoria ou outro termo.</string>
+    <string name="search_kind_song">Música</string>
+    <string name="search_kind_album">Álbum</string>
+    <string name="search_kind_artist">Artista</string>
+    <string name="search_kind_playlist">Playlist</string>
+    <string name="search_songs">Músicas</string>
+    <string name="search_min_length">Digite pelo menos %1$d caracteres para buscar.</string>
+    <string name="search_no_results">Nenhum resultado para “%1$s”.</string>
 </resources>

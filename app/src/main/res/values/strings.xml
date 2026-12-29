@@ -430,4 +430,20 @@
     </plurals>
     <string name="navigation_tabs_search">Search</string>
     <string name="actions_share">Share</string>
+    <string name="search_field_placeholder">Songs, albums, artists, playlists</string>
+    <string name="search_clear_field">Clear search</string>
+    <string name="search_all">All</string>
+    <string name="search_top_result">Top Result</string>
+    <string name="search_see_all">See All</string>
+    <string name="search_recent">Recent</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="search_recent_clear_title">Clear search history?</string>
+    <string name="search_recent_clear_message">This removes all your recent searches.</string>
+    <string name="search_empty_title">Search your library</string>
+    <string name="search_empty_message">Find songs, albums, artists, and playlists in your library.</string>
+    <string name="search_try_again">Try another category or search term.</string>
+    <string name="search_kind_song">Song</string>
+    <string name="search_kind_album">Album</string>
+    <string name="search_kind_artist">Artist</string>
+    <string name="search_kind_playlist">Playlist</string>
 </resources>

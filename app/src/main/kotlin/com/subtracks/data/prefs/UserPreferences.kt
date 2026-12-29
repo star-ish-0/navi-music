@@ -191,6 +191,15 @@ class UserPreferences(
 
     private val replayGainPreampKey = floatPreferencesKey("replay_gain_preamp_db")
 
+    /** The search tab's history, in the format the search screen encodes it. */
+    fun recentSearches(): Flow<String?> = store.data.map { prefs -> prefs[recentSearchesKey] }
+
+    suspend fun updateRecentSearches(change: (String?) -> String) {
+        store.edit { prefs -> prefs[recentSearchesKey] = change(prefs[recentSearchesKey]) }
+    }
+
+    private val recentSearchesKey = stringPreferencesKey("recent_searches")
+
     fun keepScreenOn(): Flow<Boolean> = store.data.map { prefs -> prefs[keepScreenOnKey] ?: false }
 
     suspend fun setKeepScreenOn(enabled: Boolean) {

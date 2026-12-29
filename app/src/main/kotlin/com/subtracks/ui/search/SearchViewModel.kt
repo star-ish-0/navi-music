@@ -9,6 +9,7 @@ import com.subtracks.data.model.Artist
 import com.subtracks.data.model.CoverArtRef
 import com.subtracks.data.model.Playlist
 import com.subtracks.data.model.Song
+import com.subtracks.data.prefs.UserPreferences
 import com.subtracks.data.repo.LibraryRepository
 import com.subtracks.data.repo.SourceRepository
 import com.subtracks.playback.PlaybackController
@@ -21,17 +22,19 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class SearchResults(
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val songs: List<AlbumSongItem> = emptyList(),
-    val loading: Boolean = false,
+    /** The text these results answer; while it trails the field they are the previous ones. */
+    val query: String = "",
 ) {
     val isEmpty: Boolean
         get() = albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && songs.isEmpty()
@@ -44,6 +47,7 @@ class SearchViewModel(
     private val libraryRepository: LibraryRepository,
     private val sourceRepository: SourceRepository,
     private val playbackController: PlaybackController,
+    private val userPreferences: UserPreferences,
 ) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -53,7 +57,7 @@ class SearchViewModel(
             .flatMapLatest { sourceId ->
                 _query.flatMapLatest { text ->
                     if (sourceId == null || !searchReady(text)) {
-                        flowOf(SearchResults())
+                        flowOf(SearchResults(query = text))
                     } else {
                         combine(
                             libraryRepository.searchAlbums(sourceId, text),
@@ -61,11 +65,38 @@ class SearchViewModel(
                             libraryRepository.searchPlaylists(sourceId, text),
                             libraryRepository.searchSongs(sourceId, text),
                         ) { albums, artists, playlists, songs ->
-                            SearchResults(albums, artists, playlists, songs)
-                        }.onStart { emit(SearchResults(loading = true)) }
+                            SearchResults(albums, artists, playlists, songs, text)
+                        }
                     }
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchResults())
+
+    val recent: StateFlow<List<RecentSearch>> =
+        combine(libraryRepository.activeSourceId, userPreferences.recentSearches()) { sourceId, stored ->
+            decodeRecentSearches(stored).filter { it.sourceId == sourceId }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun remember(item: RecentSearch) {
+        viewModelScope.launch {
+            userPreferences.updateRecentSearches { encodeRecentSearches(decodeRecentSearches(it).remembering(item)) }
+        }
+    }
+
+    /** Forgets this server's history; other servers keep theirs. */
+    fun clearRecent() {
+        viewModelScope.launch {
+            val sourceId = libraryRepository.activeSourceId.first()
+            userPreferences.updateRecentSearches { stored ->
+                encodeRecentSearches(decodeRecentSearches(stored).filterNot { it.sourceId == sourceId })
+            }
+        }
+    }
+
+    fun playRecent(item: RecentSearch) {
+        viewModelScope.launch {
+            libraryRepository.song(item.sourceId, item.id).first()?.let(::play)
+        }
+    }
 
     fun setQuery(value: String) {
         _query.value = value
