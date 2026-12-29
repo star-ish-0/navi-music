@@ -7,13 +7,13 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Values taken from Minidisc's asset catalog (accent, backgroundPrimary/Secondary/Tertiary, text*).
+// Neutrals taken from Minidisc's asset catalog (backgroundPrimary/Secondary/Tertiary, text*), with a red accent.
 private val LightColors =
     lightColorScheme(
-        primary = Color(0xFFE8420E),
+        primary = Color(0xFFE0162B),
         onPrimary = Color.White,
-        primaryContainer = Color(0xFFFFE9E2),
-        onPrimaryContainer = Color(0xFF3A0A00),
+        primaryContainer = Color(0xFFFFE5E7),
+        onPrimaryContainer = Color(0xFF40000A),
         secondaryContainer = Color(0xFFEFEBE8),
         onSecondaryContainer = Color(0xFF1A1614),
         background = Color(0xFFFBFAF9),
@@ -28,15 +28,15 @@ private val LightColors =
         surfaceContainer = Color.White,
         surfaceContainerHigh = Color(0xFFF5F3F1),
         surfaceContainerHighest = Color(0xFFEAE6E3),
-        outlineVariant = Color(0x1FE8420E),
+        outlineVariant = Color(0x1FE0162B),
     )
 
 private val DarkColors =
     darkColorScheme(
-        primary = Color(0xFFFF6242),
+        primary = Color(0xFFFF3B47),
         onPrimary = Color.White,
-        primaryContainer = Color(0xFF38221E),
-        onPrimaryContainer = Color(0xFFFFDBD1),
+        primaryContainer = Color(0xFF3A1C1F),
+        onPrimaryContainer = Color(0xFFFFDADA),
         secondaryContainer = Color(0xFF2E2724),
         onSecondaryContainer = Color(0xFFF5F1EF),
         background = Color(0xFF0F0D0C),
@@ -51,7 +51,7 @@ private val DarkColors =
         surfaceContainer = Color(0xFF231D1A),
         surfaceContainerHigh = Color(0xFF231D1A),
         surfaceContainerHighest = Color(0xFF2E2724),
-        outlineVariant = Color(0x26FF6242),
+        outlineVariant = Color(0x26FF3B47),
     )
 
 @Composable
