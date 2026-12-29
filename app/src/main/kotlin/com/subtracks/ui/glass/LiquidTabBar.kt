@@ -24,11 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -69,11 +72,15 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
+
+private const val LENS_RESYNC_DELAY_MS = 250L
 
 data class TabItem(
     val icon: ImageVector,
@@ -107,6 +114,8 @@ fun LiquidTabBar(
             }
         }
         val scope = rememberCoroutineScope()
+        val currentTabWidth by rememberUpdatedState(tabWidth)
+        var releases by remember { mutableIntStateOf(0) }
         val drag =
             remember(scope, tabs.size) {
                 DampedDrag(
@@ -115,22 +124,27 @@ fun LiquidTabBar(
                     valueRange = 0f..(tabs.size - 1).toFloat(),
                     pressedScale = 78f / 56f,
                     onDragStopped = {
-                        val target = targetValue.fastRoundToInt().fastCoerceIn(0, tabs.size - 1)
-                        animateToValue(target.toFloat())
+                        val tab = this.target.fastRoundToInt().fastCoerceIn(0, tabs.size - 1)
+                        animateToValue(tab.toFloat())
                         // A tap on the lens itself re-selects the current tab, which pops it to its root.
-                        currentOnSelect(target)
+                        currentOnSelect(tab)
+                        releases++
                         scope.launch { offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f)) }
                     },
                     onDrag = { amount ->
-                        updateValue((targetValue + amount.x / tabWidth).fastCoerceIn(0f, (tabs.size - 1).toFloat()))
+                        updateValue(target + amount.x / currentTabWidth)
                         scope.launch { offsetAnimation.snapTo(offsetAnimation.value + amount.x) }
                     },
                 )
             }
-        androidx.compose.runtime.LaunchedEffect(drag) {
-            snapshotFlow { currentSelected }.collect { index ->
-                if (drag.targetValue != index.toFloat()) drag.animateToValue(index.toFloat())
-            }
+        LaunchedEffect(drag, selectedIndex) {
+            if (drag.target != selectedIndex.toFloat()) drag.animateToValue(selectedIndex.toFloat())
+        }
+        // The lens stays where the finger let go, so put it back if the tab did not change after all.
+        LaunchedEffect(drag, releases) {
+            if (releases == 0) return@LaunchedEffect
+            delay(LENS_RESYNC_DELAY_MS)
+            if (drag.target != currentSelected.toFloat()) drag.animateToValue(currentSelected.toFloat())
         }
 
         // What the user sees and taps.
@@ -144,7 +158,12 @@ fun LiquidTabBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { index, tab ->
-                TabCell(tab, scale = { 1f }, selected = index == selectedIndex) { currentOnSelect(index) }
+                TabCell(tab, scale = { 1f }, selected = index == selectedIndex) {
+                    // Move the lens on the touch itself; composing the next tab takes longer.
+                    drag.animateToValue(index.toFloat())
+                    currentOnSelect(index)
+                    releases++
+                }
             }
         }
 
@@ -267,9 +286,13 @@ private class DampedDrag(
     private val scaleYAnimation = Animatable(1f, 0.001f)
     private val mutex = MutatorMutex()
     private val velocityTracker = VelocityTracker()
+    private var releaseJob: Job? = null
+
+    /** Where the lens is headed. Kept here because the animation's own target lags a frame behind. */
+    var target = initialValue
+        private set
 
     val value: Float get() = valueAnimation.value
-    val targetValue: Float get() = valueAnimation.targetValue
     val pressProgress: Float get() = pressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
     val scaleY: Float get() = scaleYAnimation.value
@@ -295,6 +318,7 @@ private class DampedDrag(
         }
 
     private fun press() {
+        releaseJob?.cancel()
         velocityTracker.resetTracking()
         scope.launch {
             launch { pressAnimation.animateTo(1f, spring(1f, 1000f, 0.001f)) }
@@ -304,31 +328,31 @@ private class DampedDrag(
     }
 
     private fun release() {
-        scope.launch {
-            withFrameNanos {}
-            if (value != targetValue) {
+        releaseJob?.cancel()
+        releaseJob =
+            scope.launch {
+                withFrameNanos {}
                 val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
                 snapshotFlow { valueAnimation.value }
-                    .filter { abs(it - valueAnimation.targetValue) < threshold }
+                    .filter { abs(it - target) < threshold }
                     .first()
+                launch { pressAnimation.animateTo(0f, spring(1f, 1000f, 0.001f)) }
+                launch { scaleXAnimation.animateTo(1f, spring(0.6f, 250f, 0.001f)) }
+                launch { scaleYAnimation.animateTo(1f, spring(0.7f, 250f, 0.001f)) }
             }
-            launch { pressAnimation.animateTo(0f, spring(1f, 1000f, 0.001f)) }
-            launch { scaleXAnimation.animateTo(1f, spring(0.6f, 250f, 0.001f)) }
-            launch { scaleYAnimation.animateTo(1f, spring(0.7f, 250f, 0.001f)) }
-        }
     }
 
     fun updateValue(value: Float) {
-        val target = value.coerceIn(valueRange.start, valueRange.endInclusive)
+        target = value.coerceIn(valueRange.start, valueRange.endInclusive)
         scope.launch { valueAnimation.animateTo(target, spring(1f, 1000f, 0.001f)) { updateVelocity() } }
     }
 
     fun animateToValue(value: Float) {
+        target = value.coerceIn(valueRange.start, valueRange.endInclusive)
         scope.launch {
             mutex.mutate {
                 press()
-                val target = value.coerceIn(valueRange.start, valueRange.endInclusive)
-                launch { valueAnimation.animateTo(target, spring(1f, 1000f, 0.001f)) }
+                launch { valueAnimation.animateTo(target, spring(0.85f, 500f, 0.001f)) }
                 if (velocity != 0f) launch { velocityAnimation.animateTo(0f, spring(0.5f, 300f, 0.01f)) }
                 release()
             }

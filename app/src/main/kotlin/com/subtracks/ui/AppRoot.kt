@@ -4,8 +4,14 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,6 +72,9 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -140,12 +150,18 @@ class RootViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
-private const val NAVIGATION_DURATION_MS = 260
+private const val PAGE_DURATION_MS = 380
+private const val TAB_FADE_MS = 180
 private const val OVERLAY_DURATION_MS = 200
+private const val OVERLAY_STIFFNESS = 320f
+private const val COVERED_PAGE_ALPHA = 0.5f
+
+/** A fast start with a long, soft landing, like the iOS navigation push. */
+private val PAGE_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val FADE_OUT_MS = 150
 private const val EXPAND_FADE = 0.1f
 private const val FLING_VELOCITY = 1000f
-private const val MINI_PLAYER_ANIM_MS = 200
+private const val MINI_PLAYER_ANIM_MS = 280
 private const val SCRIM_FADE_START = 0.85f
 
 private object Routes {
@@ -192,6 +208,41 @@ private object Routes {
 
 /** The tab roots, in the order of the tab bar. */
 private val TAB_ROUTES = listOf(Routes.HOME, Routes.LIBRARY, Routes.SEARCH)
+
+private fun <T> pageSpec(): FiniteAnimationSpec<T> = tween(PAGE_DURATION_MS, easing = PAGE_EASING)
+
+/** The back stack entries of the last tab change, which fades instead of sliding. */
+private class TabChange {
+    var from: String? = null
+    var to: String? = null
+
+    fun covers(
+        initial: NavBackStackEntry,
+        target: NavBackStackEntry,
+    ): Boolean =
+        (initial.destination.route in TAB_ROUTES && target.destination.route in TAB_ROUTES) ||
+            (initial.id == from && target.id == to)
+}
+
+/** A destination with its own opaque surface, so pages sliding over each other never show through. */
+private fun NavGraphBuilder.page(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
+    popExitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null,
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(
+        route = route,
+        arguments = arguments,
+        enterTransition = enterTransition,
+        // composable() would otherwise reuse the enter transition here.
+        popEnterTransition = null,
+        popExitTransition = popExitTransition,
+    ) { entry ->
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content(entry) }
+    }
+}
 
 /** Pages that cover the mini player and the tab bar. */
 private val FULL_SCREEN_ROUTES =
@@ -296,7 +347,12 @@ private fun MainNavigation() {
         if (id != null) previousSourceId = id
     }
 
-    fun settleNowPlaying(open: Boolean) {
+    /** [velocity] is the finger's speed in progress per second, so a fling carries into the settle. */
+    fun settleNowPlaying(
+        open: Boolean,
+        velocity: Float = 0f,
+    ) {
+        val firstFrame = open && !nowPlayingOpen
         if (open) {
             nowPlayingOpen = true
             nowPlayingFadeOut = false
@@ -304,8 +360,15 @@ private fun MainNavigation() {
         settleJob?.cancel()
         settleJob =
             scope.launch {
-                animate(nowPlayingProgress, if (open) 1f else 0f, animationSpec = tween(OVERLAY_DURATION_MS)) { value, _ ->
-                    nowPlayingProgress = value
+                // Composing the player takes a while; start moving once it is on screen.
+                if (firstFrame) repeat(2) { withFrameNanos {} }
+                animate(
+                    initialValue = nowPlayingProgress,
+                    targetValue = if (open) 1f else 0f,
+                    initialVelocity = velocity,
+                    animationSpec = spring(stiffness = OVERLAY_STIFFNESS, visibilityThreshold = 0.001f),
+                ) { value, _ ->
+                    nowPlayingProgress = value.coerceIn(0f, 1f)
                 }
                 if (!open) nowPlayingOpen = false
             }
@@ -383,15 +446,33 @@ private fun MainNavigation() {
             ?.let { TAB_ROUTES.indexOf(it.destination.route) }
             ?: 0
 
+    val tabChange = remember { TabChange() }
+
+    // The tab bar leaves composition while hidden and may come back holding an older callback, so
+    // this reads the navigation state when it is called instead of using values from composition.
+    @Suppress("RestrictedApi")
     fun selectTab(index: Int) {
         val route = TAB_ROUTES[index]
-        if (index != selectedTab) {
-            navController.navigate(route) {
-                popUpTo(Routes.HOME) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
+        val activeTab =
+            navController.currentBackStack.value
+                .lastOrNull { it.destination.route in TAB_ROUTES }
+                ?.destination
+                ?.route
+                ?: Routes.HOME
+        if (route != activeTab) {
+            val from = navController.currentBackStackEntry?.id
+            if (route == Routes.HOME) {
+                navController.popBackStack(Routes.HOME, inclusive = false, saveState = true)
+            } else {
+                navController.navigate(route) {
+                    popUpTo(Routes.HOME) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             }
-        } else if (currentRoute != route) {
+            tabChange.from = from
+            tabChange.to = navController.currentBackStackEntry?.id
+        } else if (navController.currentDestination?.route != route) {
             navController.popBackStack(route, inclusive = false)
         } else {
             scope.launch {
@@ -461,24 +542,38 @@ private fun MainNavigation() {
                                 },
                             ),
                     startDestination = Routes.HOME,
+                    // Tabs cross-fade; pushed pages slide over the one below. A page that stays
+                    // underneath is kept opaque so the background never flashes through.
                     enterTransition = {
-                        slideInHorizontally(initialOffsetX = { it / 4 }, animationSpec = tween(NAVIGATION_DURATION_MS)) +
-                            fadeIn(tween(NAVIGATION_DURATION_MS))
+                        if (tabChange.covers(initialState, targetState)) {
+                            fadeIn(tween(TAB_FADE_MS))
+                        } else {
+                            slideInHorizontally(pageSpec()) { it }
+                        }
                     },
                     exitTransition = {
-                        slideOutHorizontally(targetOffsetX = { -it / 4 }, animationSpec = tween(NAVIGATION_DURATION_MS)) +
-                            fadeOut(tween(NAVIGATION_DURATION_MS))
+                        if (targetState.destination.route == Routes.SETTINGS || tabChange.covers(initialState, targetState)) {
+                            ExitTransition.KeepUntilTransitionsFinished
+                        } else {
+                            slideOutHorizontally(pageSpec()) { -it / 4 } + fadeOut(pageSpec(), targetAlpha = COVERED_PAGE_ALPHA)
+                        }
                     },
                     popEnterTransition = {
-                        slideInHorizontally(initialOffsetX = { -it / 4 }, animationSpec = tween(NAVIGATION_DURATION_MS)) +
-                            fadeIn(tween(NAVIGATION_DURATION_MS))
+                        if (initialState.destination.route == Routes.SETTINGS || tabChange.covers(initialState, targetState)) {
+                            EnterTransition.None
+                        } else {
+                            slideInHorizontally(pageSpec()) { -it / 4 } + fadeIn(pageSpec(), initialAlpha = COVERED_PAGE_ALPHA)
+                        }
                     },
                     popExitTransition = {
-                        slideOutHorizontally(targetOffsetX = { it / 4 }, animationSpec = tween(NAVIGATION_DURATION_MS)) +
-                            fadeOut(tween(NAVIGATION_DURATION_MS))
+                        if (tabChange.covers(initialState, targetState)) {
+                            fadeOut(tween(TAB_FADE_MS))
+                        } else {
+                            slideOutHorizontally(pageSpec()) { it }
+                        }
                     },
                 ) {
-                    composable(Routes.HOME) {
+                    page(Routes.HOME) {
                         HomeRoute(
                             navigation =
                                 HomeNavigation(
@@ -497,7 +592,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY) {
+                    page(Routes.LIBRARY) {
                         LibraryHubRoute(
                             navigation =
                                 LibraryNavigation(
@@ -516,7 +611,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY_PLAYLISTS) {
+                    page(Routes.LIBRARY_PLAYLISTS) {
                         LibraryListRoute(
                             tab = LibraryTab.Playlists,
                             onBack = { navController.popBackStack() },
@@ -529,7 +624,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY_ALBUMS) {
+                    page(Routes.LIBRARY_ALBUMS) {
                         LibraryListRoute(
                             tab = LibraryTab.Albums,
                             onBack = { navController.popBackStack() },
@@ -542,7 +637,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY_ARTISTS) {
+                    page(Routes.LIBRARY_ARTISTS) {
                         LibraryListRoute(
                             tab = LibraryTab.Artists,
                             onBack = { navController.popBackStack() },
@@ -555,7 +650,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY_SONGS) {
+                    page(Routes.LIBRARY_SONGS) {
                         SongsRoute(
                             onBack = { navController.popBackStack() },
                             onViewAlbum = viewAlbum,
@@ -564,7 +659,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LIBRARY_FAVORITES) {
+                    page(Routes.LIBRARY_FAVORITES) {
                         FavoritesRoute(
                             onBack = { navController.popBackStack() },
                             onAlbumClick = openAlbum,
@@ -574,10 +669,10 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.SETTINGS,
-                        enterTransition = { slideInVertically(tween(NAVIGATION_DURATION_MS)) { it / 2 } + fadeIn() },
-                        popExitTransition = { slideOutVertically(tween(NAVIGATION_DURATION_MS)) { it / 2 } + fadeOut() },
+                        enterTransition = { slideInVertically(pageSpec()) { it } },
+                        popExitTransition = { slideOutVertically(pageSpec()) { it } },
                     ) {
                         SettingsRoute(
                             onAddServer = { navController.navigate(Routes.ADD_SERVER) },
@@ -588,27 +683,30 @@ private fun MainNavigation() {
                             dismissals = contextMenuHost.dismissals,
                         )
                     }
-                    composable(Routes.DOWNLOADS) {
+                    page(Routes.DOWNLOADS) {
                         DownloadsRoute(
                             onBack = { navController.popBackStack() },
                             dismissals = contextMenuHost.dismissals,
                         )
                     }
-                    composable(Routes.SEARCH) {
+                    page(Routes.SEARCH) {
                         SearchRoute(
                             onAlbumClick = openAlbum,
                             onArtistClick = openArtist,
                             onPlaylistClick = openPlaylist,
                             onViewAlbum = viewAlbum,
                             onViewArtist = viewArtist,
+                            onViewPlaylist = { playlistId ->
+                                navigateDetail(Routes.PLAYLIST_DETAIL, "playlistId", playlistId, Routes.playlist(playlistId))
+                            },
                             contextMenuHost = contextMenuHost,
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.LICENSES) {
+                    page(Routes.LICENSES) {
                         LicensesRoute(onBack = { navController.popBackStack() })
                     }
-                    composable(
+                    page(
                         route = Routes.ALBUM_DETAIL,
                         arguments =
                             listOf(
@@ -634,7 +732,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.ARTIST_DETAIL,
                         arguments =
                             listOf(
@@ -661,7 +759,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.PLAYLIST_DETAIL,
                         arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
                     ) { entry ->
@@ -676,11 +774,11 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.HOME_SECTION,
                         arguments = listOf(navArgument("section") { type = NavType.StringType }),
                     ) { entry ->
-                        val section = HomeSection.fromRoute(entry.arguments?.getString("section")) ?: return@composable
+                        val section = HomeSection.fromRoute(entry.arguments?.getString("section")) ?: return@page
                         HomeListRoute(
                             request = HomeListRequest(title = stringResource(section.title), section = section),
                             onBack = { navController.popBackStack() },
@@ -708,7 +806,7 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.HOME_GENRE,
                         arguments = listOf(navArgument("genre") { type = NavType.StringType }),
                     ) { entry ->
@@ -740,11 +838,11 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.HOME_DECADE,
                         arguments = listOf(navArgument("decade") { type = NavType.LongType }),
                     ) { entry ->
-                        val decade = entry.arguments?.getLong("decade") ?: return@composable
+                        val decade = entry.arguments?.getLong("decade") ?: return@page
                         HomeListRoute(
                             request = HomeListRequest(title = stringResource(R.string.home_decade, decade), decade = decade),
                             onBack = { navController.popBackStack() },
@@ -772,14 +870,14 @@ private fun MainNavigation() {
                             setStar = libraryRepository::star,
                         )
                     }
-                    composable(Routes.ADD_SERVER) {
+                    page(Routes.ADD_SERVER) {
                         AddSourceRoute(
                             onSaved = { navController.popBackStack() },
                             onBack = { navController.popBackStack() },
                             dismissals = contextMenuHost.dismissals,
                         )
                     }
-                    composable(
+                    page(
                         route = Routes.EDIT_SERVER,
                         arguments = listOf(navArgument("sourceId") { type = NavType.LongType }),
                     ) { entry ->
@@ -795,8 +893,8 @@ private fun MainNavigation() {
 
             AnimatedVisibility(
                 visible = barsVisible,
-                enter = slideInVertically(tween(MINI_PLAYER_ANIM_MS)) { it } + fadeIn(tween(MINI_PLAYER_ANIM_MS)),
-                exit = slideOutVertically(tween(MINI_PLAYER_ANIM_MS)) { it } + fadeOut(tween(MINI_PLAYER_ANIM_MS)),
+                enter = slideInVertically(tween(MINI_PLAYER_ANIM_MS, easing = PAGE_EASING)) { it } + fadeIn(tween(MINI_PLAYER_ANIM_MS)),
+                exit = slideOutVertically(tween(MINI_PLAYER_ANIM_MS, easing = PAGE_EASING)) { it } + fadeOut(tween(MINI_PLAYER_ANIM_MS)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Column(
@@ -823,7 +921,10 @@ private fun MainNavigation() {
                                 }
                             },
                             onExpandRelease = { velocity ->
-                                settleNowPlaying(nowPlayingProgress > 0.05f || velocity < -FLING_VELOCITY)
+                                settleNowPlaying(
+                                    open = nowPlayingProgress > 0.05f || velocity < -FLING_VELOCITY,
+                                    velocity = if (miniPlayerTopPx > 0f) -velocity / miniPlayerTopPx else 0f,
+                                )
                             },
                             modifier = Modifier.onGloballyPositioned { miniPlayerTopPx = it.positionInRoot().y },
                         )
@@ -836,7 +937,7 @@ private fun MainNavigation() {
                                 TabItem(AppIcons.Search, stringResource(R.string.navigation_tabs_search)),
                             ),
                         selectedIndex = selectedTab,
-                        onSelect = ::selectTab,
+                        onSelect = { selectTab(it) },
                         backdrop = appBackdrop,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -860,7 +961,12 @@ private fun MainNavigation() {
                                             nowPlayingProgress = (nowPlayingProgress - delta / miniPlayerTopPx).coerceIn(0f, 1f)
                                         }
                                     },
-                                onDragStopped = { velocity -> settleNowPlaying(nowPlayingProgress > 0.9f && velocity < FLING_VELOCITY) },
+                                onDragStopped = { velocity ->
+                                    settleNowPlaying(
+                                        open = nowPlayingProgress > 0.9f && velocity < FLING_VELOCITY,
+                                        velocity = if (miniPlayerTopPx > 0f) -velocity / miniPlayerTopPx else 0f,
+                                    )
+                                },
                             ),
                 ) {
                     NowPlayingRoute(
@@ -892,8 +998,8 @@ private fun MainNavigation() {
 
             AnimatedVisibility(
                 visible = showingQueue,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(OVERLAY_DURATION_MS)),
-                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(OVERLAY_DURATION_MS)),
+                enter = slideInVertically(pageSpec()) { it } + fadeIn(tween(OVERLAY_DURATION_MS)),
+                exit = slideOutVertically(pageSpec()) { it } + fadeOut(pageSpec()),
             ) {
                 val queueStoreOwner =
                     remember {
